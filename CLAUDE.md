@@ -163,6 +163,9 @@ Temporarily keeps the Mac awake with the lid closed (even on battery with no ext
 - Re-runs itself with `sudo` once at startup so reverting `pmset disablesleep 0` never blocks on a password prompt while the lid is closed
 - Signal traps (`EXIT`, `INT`, `TERM`, `HUP`) ensure sleep prevention is turned back off cleanly
 - Supports custom duration (`-m` / `--minutes`, default 60), `--status`, and `--off` recovery flag
+- Refuses to start (before any sudo prompt) if prevention is already on, since stopping would switch it off for another session; `-f` / `--force` takes over
+- Battery floor: on battery power it turns prevention off early below `-b` / `--min-battery` percent (default 15, 0 disables) and refuses to start below it; ignored on AC
+- Waits against a wall-clock deadline in 30-second steps instead of one long sleep
 
 **Usage:**
 ```bash
@@ -170,6 +173,8 @@ Temporarily keeps the Mac awake with the lid closed (even on battery with no ext
 ./keep-awake.zsh -m 120         # Stay awake for 2 hours
 ./keep-awake.zsh --status       # Check whether lid-closed sleep prevention is active
 ./keep-awake.zsh --off          # Turn off immediately (e.g. if previously force-killed)
+./keep-awake.zsh -b 30          # Stop early below 30% battery (default 15)
+uv run --with pytest pytest tests/test_keep_awake.py -q   # tests (pmset/sudo/id/sleep are stubbed)
 ```
 
 ### claude-resume.py
