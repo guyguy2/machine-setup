@@ -10,7 +10,6 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BACKUP_AI_SCRIPT = REPO_ROOT / "backup-ai-settings.zsh"
 RESTORE_AI_SCRIPT = REPO_ROOT / "restore-ai-settings.zsh"
-BACKUP_DEV_SCRIPT = REPO_ROOT / "backup-dev-environment.zsh"
 INSTALL_SCRIPT = REPO_ROOT / "install-homebrew-new-mac.zsh"
 
 
@@ -144,27 +143,22 @@ def test_backup_and_restore_rex_via_ai_settings_scripts(tmp_path: Path):
         },
     )
 
-    workdir = tmp_path / "work"
-    workdir.mkdir()
+    zip_path = tmp_path / "ai-settings-test.zip"
 
     env_old = os.environ.copy()
     env_old["HOME"] = str(old_home)
     env_old.pop("XDG_CONFIG_HOME", None)
     env_old["PATH"] = f"{bin_dir}:{env_old['PATH']}"
 
-    # Run via backup-dev-environment.zsh (which invokes backup-ai-settings.zsh)
+    # Run backup-ai-settings.zsh (also orchestrated by backup-dev-environment.zsh)
     res_backup = subprocess.run(
-        [str(BACKUP_DEV_SCRIPT), "--skip-dotfiles", "--verbose"],
-        cwd=workdir,
+        [str(BACKUP_AI_SCRIPT), "-o", str(zip_path), "--verbose"],
         env=env_old,
         capture_output=True,
         text=True,
     )
     assert res_backup.returncode == 0, res_backup.stderr + res_backup.stdout
-
-    zips = list((workdir / "data").glob("ai-settings-*.zip"))
-    assert len(zips) == 1
-    zip_path = zips[0]
+    assert zip_path.is_file()
 
     # Inspect zip contents
     with zipfile.ZipFile(zip_path, "r") as zf:

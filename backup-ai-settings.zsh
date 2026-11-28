@@ -611,6 +611,94 @@ if [[ -d "$TEMP_DIR/.rex-backup" ]] && [[ -z "$(ls -A "$TEMP_DIR/.rex-backup")" 
     rmdir "$TEMP_DIR/.rex-backup"
 fi
 
+# Sanitize any symlinks staged in $TEMP_DIR before zipping.
+# macOS `unzip` rejects zip entries with absolute symlink targets or relative targets
+# that escape the archive root ("symlink error: Permission denied").
+# For every such symlink:
+#   - If its target is also staged inside $TEMP_DIR, rewrite it to a portable relative symlink.
+#   - Otherwise, dereference existing targets so the backup stays self-contained.
+#   - Drop broken symlinks so they cannot break extraction.
+log_verbose "Sanitizing staged symlinks for macOS unzip compatibility..."
+python3 - "$TEMP_DIR" "$HOME" "$VERBOSE" <<'PY'
+import os
+import shutil
+import sys
+
+temp_dir = os.path.realpath(sys.argv[1])
+home_dir = os.path.realpath(sys.argv[2])
+verbose = sys.argv[3] == "true"
+
+def log_v(msg: str) -> None:
+    if verbose:
+        print(f"[VERBOSE] {msg}")
+
+def is_within(path: str, root: str) -> bool:
+    try:
+        return os.path.commonpath([root, path]) == root
+    except ValueError:
+        return False
+
+def sanitize_link(link_path: str) -> None:
+    raw_target = os.readlink(link_path)
+    link_parent = os.path.dirname(link_path)
+    rel_link_path = os.path.relpath(link_path, temp_dir)
+
+    if not os.path.isabs(raw_target):
+        norm_target = os.path.normpath(os.path.join(link_parent, raw_target))
+        if is_within(norm_target, temp_dir):
+            return
+        # Relative symlink escaping $TEMP_DIR: resolve against the corresponding path in $HOME
+        orig_parent = os.path.join(home_dir, os.path.relpath(link_parent, temp_dir))
+        candidate = os.path.normpath(os.path.join(orig_parent, raw_target))
+    else:
+        candidate = raw_target
+
+    real_target = os.path.realpath(candidate)
+
+    # 1. If target is inside $HOME and staged inside $TEMP_DIR, rewrite to a portable relative symlink
+    if is_within(real_target, home_dir):
+        rel_from_home = os.path.relpath(real_target, home_dir)
+        staged_target = os.path.join(temp_dir, rel_from_home)
+        if os.path.lexists(staged_target):
+            new_rel = os.path.relpath(staged_target, link_parent)
+            os.unlink(link_path)
+            os.symlink(new_rel, link_path)
+            log_v(f"Rewrote symlink to portable relative path: {rel_link_path} -> {new_rel}")
+            return
+
+    # 2. If target exists outside the archive, dereference it in place
+    if os.path.exists(real_target):
+        os.unlink(link_path)
+        if os.path.isdir(real_target):
+            shutil.copytree(
+                real_target,
+                link_path,
+                symlinks=False,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"),
+            )
+        else:
+            shutil.copy2(real_target, link_path)
+        log_v(f"Dereferenced external symlink: {rel_link_path} -> {raw_target}")
+        return
+
+    # 3. Broken symlink pointing outside archive: remove so unzip cannot fail
+    os.unlink(link_path)
+    log_v(f"Removed broken external symlink: {rel_link_path} -> {raw_target}")
+
+for dirpath, dirnames, filenames in os.walk(temp_dir, followlinks=False):
+    # Check directory symlinks too (os.walk puts symlinked dirs in dirnames)
+    for name in list(dirnames):
+        full = os.path.join(dirpath, name)
+        if os.path.islink(full):
+            sanitize_link(full)
+            if not os.path.isdir(full) or os.path.islink(full):
+                dirnames.remove(name)
+    for name in filenames:
+        full = os.path.join(dirpath, name)
+        if os.path.islink(full):
+            sanitize_link(full)
+PY
+
 # Create zip file preserving staged symlinks (-y) (remove any stale archive first so old entries can't linger)
 log_verbose "Creating zip archive..."
 rm -f "$OUTPUT_PATH"

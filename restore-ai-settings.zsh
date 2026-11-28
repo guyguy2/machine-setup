@@ -206,10 +206,10 @@ if [[ -n "$OLD_HOME" ]]; then
         esc_old=${esc_old//|/\\|}
         esc_old=${esc_old//\./\\.}
         esc_old=${esc_old//\*/\\*}
-        esc_old=${esc_old//[/\\[}
-        esc_old=${esc_old//]/\\]}
+        esc_old=${esc_old//\[/\\[}
+        esc_old=${esc_old//\]/\\]}
         esc_old=${esc_old//^/\\^}
-        esc_old=${esc_old//$/\\$}
+        esc_old=${esc_old//\$/\\$}
         esc_new=${HOME//\\/\\\\}
         esc_new=${esc_new//|/\\|}
         esc_new=${esc_new//&/\\&}
