@@ -9,18 +9,18 @@ This is a collection of setup, backup and utility scripts for my machines: macOS
 ## Core Scripts
 
 ### backup-dev-environment.zsh
-Orchestrates comprehensive backup of development environment settings including AI CLI configurations (Claude Code and Gemini Antigravity) and dotfiles.
+Orchestrates comprehensive backup of development environment settings including AI CLI configurations (Claude Code and Gemini Antigravity), Rex terminal settings, and dotfiles.
 
 **Key features:**
-- Orchestrates backup of AI settings and essential dotfiles in one operation
-- Creates a timestamped directory containing all backup files
-- Backs up .zshrc, .gitconfig, and .ssh/config alongside AI settings
+- Orchestrates backup of AI/Rex settings and essential dotfiles in one operation
+- Creates timestamped outputs in `data/` and keeps only the 1 most recent backup of each type
+- Backs up .zshrc, .gitconfig, and .ssh/config alongside AI & Rex settings
 - Supports `--skip-settings` (and `--skip-claude` alias) and `--skip-dotfiles` flags
 - Verbose mode for detailed output
 - Structured exit codes (0=success, 1=general error, 2=missing files, 3=backup failed)
 
 **What gets backed up:**
-- Claude Code and Gemini Antigravity CLI settings (via [backup-ai-settings.zsh](file:///Users/guy/dev/automation/scripts/backup-ai-settings.zsh))
+- Claude Code, Gemini Antigravity, shared `~/.agents` skills, and Rex terminal settings (via [backup-ai-settings.zsh](file:///Users/guy/dev/automation/scripts/backup-ai-settings.zsh))
 - `~/.zshrc` - Shell configuration
 - `~/.gitconfig` - Git configuration
 - `~/.ssh/config` - SSH configuration (if present)
@@ -29,29 +29,30 @@ Orchestrates comprehensive backup of development environment settings including 
 **Usage:**
 ```bash
 ./backup-dev-environment.zsh                    # Create full backup
-./backup-dev-environment.zsh -o my-backup       # Custom directory name
 ./backup-dev-environment.zsh --verbose          # Show detailed output
-./backup-dev-environment.zsh --skip-dotfiles    # Only backup AI settings
+./backup-dev-environment.zsh --skip-dotfiles    # Only backup AI & Rex settings
 ```
 
 **Directory structure created:**
 ```
-dev-backup-20251116-120000/
-├── ai-settings-20251116-120000.zip
-├── .zshrc
-├── .gitconfig
-└── .ssh-config (if ~/.ssh/config exists)
+data/
+├── ai-settings-20261128-120000.zip
+└── dotfiles-20261128-120000/
+    ├── .zshrc
+    ├── .gitconfig
+    ├── .ssh-config (if ~/.ssh/config exists)
+    └── homebrew-packages.txt
 ```
 
 **Restoring from backup:**
 ```bash
-# Extract AI settings
-unzip dev-backup-*/ai-settings-*.zip -d ~
+# Restore AI & Rex settings (rewrites home paths, preserves symlinks, imports Rex macOS preferences)
+./restore-ai-settings.zsh data/ai-settings-*.zip
 
 # Restore dotfiles
-cp dev-backup-*/.zshrc ~
-cp dev-backup-*/.gitconfig ~
-cp dev-backup-*/.ssh-config ~/.ssh/config  # if present
+cp data/dotfiles-*/.zshrc ~
+cp data/dotfiles-*/.gitconfig ~
+cp data/dotfiles-*/.ssh-config ~/.ssh/config  # if present
 
 # Restart terminal and AI CLI tools
 ```
@@ -90,6 +91,10 @@ Backs up essential Claude Code and Gemini Antigravity CLI settings to a timestam
   - `~/.gemini/config/{config,mcp_config,hooks,skills,plugins,rules}.json` - Global Antigravity configuration & MCP servers
   - `~/.gemini/config/{skills,rules,plugins,sidecars}/` - Global Antigravity skills, rules, plugins, and sidecars
   - `~/.gemini/GEMINI.md`, `~/.gemini/{agents,commands,skills}/` - Global Gemini/Antigravity user rules, subagents, commands, and skills
+- **Rex Terminal:**
+  - `~/.config/rex/` - `init.lua`, `agent-session-start.sh`, and any custom helper modules
+  - Filtered portable macOS preferences from `~/Library/Preferences/com.superlogical.rex.plist` (stored as `.rex-backup/com.superlogical.rex.plist` inside the zip, merged via `defaults import` by `restore-ai-settings.zsh`)
+  - Remote Rex hosts (`.rex-backup/hosts.json`, if any are configured)
 
 **Usage:**
 ```bash
@@ -100,7 +105,7 @@ Backs up essential Claude Code and Gemini Antigravity CLI settings to a timestam
 
 **Restoring from backup:**
 ```bash
-unzip ai-settings-20260703-120000.zip -d ~
+./restore-ai-settings.zsh data/ai-settings-20260703-120000.zip
 # Restart terminal or CLI tools to load restored settings
 ```
 
@@ -118,7 +123,7 @@ Comprehensive Mac setup script that automates Homebrew installation and configur
 - DEV_CLI_UTILS: eza, ripgrep, tree, ffmpeg, macmon, glow, inshellisense, scrcpy
 - CONTAINER_TOOLS: docker
 - NETWORK_TOOLS: telnet, tailscale (CLI + tailscaled formula, not the GUI app)
-- TERMINAL_APPS: warp
+- TERMINAL_APPS: warp, ghostty (plus Rex installed via direct DMG in `install_rex_app()` since Superlogical Rex has no Homebrew cask yet)
 - DEV_GUI_APPS: visual-studio-code, docker-desktop, jetbrains-toolbox, opencode, claude, cmux (via manaflow-ai/cmux tap), antigravity-cli
 - PRODUCTIVITY_APPS: todoist, dropbox, macwhisper, iina, bettercmdtab, caskhub, handy, bramble, bentobox
 - COMMUNICATION_APPS: whatsapp, zoom, google-chrome

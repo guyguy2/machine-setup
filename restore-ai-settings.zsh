@@ -1,8 +1,8 @@
 #!/usr/bin/env zsh
 
 # restore-ai-settings.zsh
-# Restores Claude Code, Gemini Antigravity (CLI + ~/.gemini/config), and shared ~/.agents skills
-# from a backup zip file and fixes absolute home directory paths and symlinks.
+# Restores Claude Code, Gemini Antigravity (CLI + ~/.gemini/config), shared ~/.agents skills,
+# and Rex terminal settings from a backup zip file and fixes absolute home directory paths and symlinks.
 
 set -euo pipefail
 
@@ -19,6 +19,10 @@ log_success() {
     echo "[SUCCESS] $*"
 }
 
+log_warning() {
+    echo "[WARNING] $*" >&2
+}
+
 log_verbose() {
     if [[ "$VERBOSE" == true ]]; then
         echo "[VERBOSE] $*"
@@ -30,9 +34,10 @@ show_help() {
     cat << EOF
 Usage: $(basename "$0") [OPTIONS] BACKUP_ZIP
 
-Restores Claude Code, Gemini Antigravity (CLI & ~/.gemini/config), and shared ~/.agents
-skills from a backup zip file. Automatically rewrites old home directory prefixes in JSON
-settings and preserved symlinks.
+Restores Claude Code, Gemini Antigravity (CLI & ~/.gemini/config), shared ~/.agents
+skills, and Rex terminal settings (~/.config/rex/, macOS com.superlogical.rex preferences,
+and remote hosts) from a backup zip file. Automatically rewrites old home directory
+prefixes in JSON settings, Rex scripts, and preserved symlinks.
 
 Arguments:
   BACKUP_ZIP            Path to the backup zip file (e.g. data/ai-settings-TIMESTAMP.zip)
@@ -155,6 +160,31 @@ if [[ -z "$OLD_HOME" ]]; then
     done < <(find "$TEMP_DIR" -type l 2>/dev/null)
 fi
 
+# 5. Fallback to Rex scripts/config (e.g. agent-session-start.sh)
+if [[ -z "$OLD_HOME" && -d "$TEMP_DIR/.config/rex" ]]; then
+    log_verbose "Checking Rex config for old home directory..."
+    OLD_HOME="$(python3 - "$TEMP_DIR/.config/rex" <<'PY'
+import os, re, sys
+
+root = sys.argv[1]
+pattern = re.compile(r'(/Users/[^/"\'\s]+|/home/[^/"\'\s]+)/(?:Library/Application Support/com\.superlogical\.rex|\.config/rex)')
+for dirpath, _, filenames in os.walk(root):
+    for name in sorted(filenames):
+        if not name.endswith((".sh", ".zsh", ".lua")):
+            continue
+        path = os.path.join(dirpath, name)
+        try:
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                m = pattern.search(f.read())
+            if m:
+                print(m.group(1))
+                sys.exit(0)
+        except OSError:
+            pass
+PY
+)"
+fi
+
 if [[ -n "$OLD_HOME" ]]; then
     log_info "Detected old home directory prefix in backup: $OLD_HOME"
     if [[ "$OLD_HOME" != "$HOME" ]]; then
@@ -166,6 +196,11 @@ if [[ -n "$OLD_HOME" ]]; then
         [[ -f "$ANTIGRAVITY_MCP_FILE" ]] && FILES_TO_FIX+=("$ANTIGRAVITY_MCP_FILE")
         [[ -f "$ANTIGRAVITY_AGENTAPI_FILE" ]] && FILES_TO_FIX+=("$ANTIGRAVITY_AGENTAPI_FILE")
         [[ -f "$CLAUDE_SETTINGS_FILE" ]] && FILES_TO_FIX+=("$CLAUDE_SETTINGS_FILE")
+        if [[ -d "$TEMP_DIR/.config/rex" ]]; then
+            while IFS= read -r rex_file; do
+                [[ -n "$rex_file" ]] && FILES_TO_FIX+=("$rex_file")
+            done < <(find "$TEMP_DIR/.config/rex" -type f \( -name '*.sh' -o -name '*.zsh' -o -name '*.lua' \) 2>/dev/null)
+        fi
 
         esc_old=${OLD_HOME//\\/\\\\}
         esc_old=${esc_old//|/\\|}
@@ -243,6 +278,12 @@ if [[ "$DRY_RUN" == false ]]; then
         rm -rf "$HOME/.gemini/config.backup"
         cp -a "$HOME/.gemini/config" "$HOME/.gemini/config.backup"
     fi
+    REX_CONFIG_DST="${XDG_CONFIG_HOME:-$HOME/.config}/rex"
+    if [[ -d "$TEMP_DIR/.config/rex" && -d "$REX_CONFIG_DST" ]]; then
+        log_info "Backing up existing $REX_CONFIG_DST to ${REX_CONFIG_DST}.backup"
+        rm -rf "${REX_CONFIG_DST}.backup"
+        cp -a "$REX_CONFIG_DST" "${REX_CONFIG_DST}.backup"
+    fi
 
     # Perform restoration
     log_info "Writing settings to home directory..."
@@ -300,6 +341,142 @@ if [[ "$DRY_RUN" == false ]]; then
         done
     fi
 
+    # Restore Rex config directory (~/.config/rex/)
+    if [[ -d "$TEMP_DIR/.config/rex" ]]; then
+        mkdir -p "$(dirname "$REX_CONFIG_DST")"
+        rm -rf "$REX_CONFIG_DST"
+        cp -a "$TEMP_DIR/.config/rex" "$REX_CONFIG_DST"
+        find "$REX_CONFIG_DST" -type f \( -name '*.sh' -o -name '*.zsh' -o -name '*.py' \) -exec chmod +x {} + 2>/dev/null || true
+        log_verbose "Restored $REX_CONFIG_DST/"
+    fi
+
+    # Restore Rex macOS preferences (merged onto existing defaults so machine-local keys are preserved)
+    REX_RUNNING=false
+    if [[ -f "$TEMP_DIR/.rex-backup/com.superlogical.rex.plist" ]]; then
+        if [[ "$(uname)" != "Darwin" ]]; then
+            log_warning "Skipping Rex macOS preferences import (not running on macOS)"
+        else
+            if pgrep -x "Rex" >/dev/null 2>&1; then
+                REX_RUNNING=true
+                log_warning "Rex.app is currently running. Quit and relaunch Rex after restore for all UI preferences to take effect."
+            fi
+
+            EXISTING_REX_PLIST="$TEMP_DIR/existing-rex.plist"
+            if defaults export com.superlogical.rex "$EXISTING_REX_PLIST" 2>/dev/null && [[ -s "$EXISTING_REX_PLIST" ]]; then
+                REX_PREFS_BACKUP="${XDG_CONFIG_HOME:-$HOME/.config}/rex-prefs.backup.plist"
+                mkdir -p "$(dirname "$REX_PREFS_BACKUP")"
+                cp "$EXISTING_REX_PLIST" "$REX_PREFS_BACKUP"
+                log_info "Backed up existing com.superlogical.rex defaults to $REX_PREFS_BACKUP"
+            else
+                rm -f "$EXISTING_REX_PLIST"
+            fi
+
+            MERGED_REX_PLIST="$TEMP_DIR/merged-rex.plist"
+            if python3 - "$TEMP_DIR/.rex-backup/com.superlogical.rex.plist" "$EXISTING_REX_PLIST" "$MERGED_REX_PLIST" <<'PY'
+import os
+import plistlib
+import sys
+
+src_path, existing_path, merged_path = sys.argv[1], sys.argv[2], sys.argv[3]
+
+merged = {}
+if os.path.exists(existing_path) and os.path.getsize(existing_path) > 0:
+    try:
+        with open(existing_path, "rb") as f:
+            merged = plistlib.load(f)
+    except Exception:
+        merged = {}
+
+with open(src_path, "rb") as f:
+    backup_prefs = plistlib.load(f)
+
+merged.update(backup_prefs)
+
+with open(merged_path, "wb") as f:
+    plistlib.dump(merged, f, fmt=plistlib.FMT_XML, sort_keys=True)
+PY
+            then
+                if defaults import com.superlogical.rex "$MERGED_REX_PLIST"; then
+                    log_verbose "Imported macOS preferences for com.superlogical.rex"
+                else
+                    log_warning "Failed to import Rex macOS preferences via defaults import"
+                fi
+            else
+                log_warning "Failed to prepare merged Rex preferences plist"
+            fi
+        fi
+    fi
+
+    # Locate rex CLI for optional hosts restore and config validation/reload
+    REX_BIN=""
+    if command -v rex &>/dev/null; then
+        REX_BIN="$(command -v rex)"
+    elif [[ -x "$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex" ]]; then
+        REX_BIN="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+    fi
+
+    # Restore remote Rex hosts if present
+    if [[ -f "$TEMP_DIR/.rex-backup/hosts.json" ]]; then
+        if [[ -z "$REX_BIN" ]]; then
+            log_warning "rex CLI not found; skipping remote Rex hosts restoration"
+        else
+            python3 - "$TEMP_DIR/.rex-backup/hosts.json" "$REX_BIN" <<'PY' || log_warning "Some remote Rex hosts could not be restored"
+import json
+import subprocess
+import sys
+
+hosts_path, rex_bin = sys.argv[1], sys.argv[2]
+
+with open(hosts_path, "r", encoding="utf-8") as f:
+    data = json.load(f)
+
+hosts = data.get("hosts") or []
+if not hosts:
+    sys.exit(0)
+
+existing_labels = set()
+res = subprocess.run([rex_bin, "hosts", "list", "--json", "--timeout", "2s"], capture_output=True, text=True)
+if res.returncode == 0 and res.stdout.strip():
+    try:
+        cur = json.loads(res.stdout)
+        for h in cur.get("hosts") or []:
+            if h.get("label"):
+                existing_labels.add(h["label"].lower())
+    except Exception:
+        pass
+
+for h in hosts:
+    label = h.get("label") or ""
+    endpoints = h.get("endpoints") or ([h["endpoint"]] if h.get("endpoint") else [])
+    if not label or not endpoints:
+        continue
+    if label.lower() in existing_labels:
+        print(f"[INFO] Rex host '{label}' already exists, skipping")
+        continue
+    cmd = [rex_bin, "hosts", "add"]
+    if h.get("icon"):
+        cmd.extend(["--icon", h["icon"]])
+    cmd.append(label)
+    cmd.extend(endpoints)
+    add_res = subprocess.run(cmd, capture_output=True, text=True)
+    if add_res.returncode == 0:
+        print(f"[SUCCESS] Added Rex host: {label}")
+    else:
+        print(f"[WARNING] Failed to add Rex host '{label}': {add_res.stderr.strip()}", file=sys.stderr)
+PY
+        fi
+    fi
+
+    # Validate and reload Rex config if rex CLI is installed
+    if [[ -n "$REX_BIN" && -f "$REX_CONFIG_DST/init.lua" ]]; then
+        if "$REX_BIN" config check --timeout 2s >/dev/null 2>&1; then
+            log_verbose "rex config check passed"
+            "$REX_BIN" config reload --timeout 2s >/dev/null 2>&1 || true
+        else
+            log_warning "rex config check reported an issue; run 'rex config check' to inspect"
+        fi
+    fi
+
     # Make scripts executable
     log_verbose "Restoring script executable permissions..."
     if [[ -d "$HOME/.gemini/antigravity-cli/bin" ]]; then
@@ -313,6 +490,12 @@ if [[ "$DRY_RUN" == false ]]; then
     fi
 
     log_success "Settings restored successfully!"
+    if [[ "$REX_RUNNING" == true ]]; then
+        log_info "Quit and relaunch Rex.app so restored UI preferences take effect."
+    fi
+    if [[ -d "$TEMP_DIR/.config/rex" || -f "$TEMP_DIR/.rex-backup/com.superlogical.rex.plist" ]]; then
+        log_info "On a new machine, also run 'rex skill setup' after installing Rex to register its agent skill/hooks."
+    fi
 else
     log_info "[DRY-RUN] The following configurations would be restored to ~:"
     [[ -d "$TEMP_DIR/.claude" ]] && echo "  - ~/.claude/"
@@ -325,6 +508,9 @@ else
     [[ -d "$TEMP_DIR/.gemini/commands" ]] && echo "  - ~/.gemini/commands/"
     [[ -d "$TEMP_DIR/.gemini/skills" ]] && echo "  - ~/.gemini/skills/"
     [[ -d "$TEMP_DIR/.local/bin" ]] && echo "  - ~/.local/bin/ (skill CLI symlinks: $(ls "$TEMP_DIR/.local/bin" | tr '\n' ' '))"
+    [[ -d "$TEMP_DIR/.config/rex" ]] && echo "  - ~/.config/rex/ (Rex config & scripts: $(ls "$TEMP_DIR/.config/rex" | tr '\n' ' '))"
+    [[ -f "$TEMP_DIR/.rex-backup/com.superlogical.rex.plist" ]] && echo "  - com.superlogical.rex macOS preferences (merged via defaults import)"
+    [[ -f "$TEMP_DIR/.rex-backup/hosts.json" ]] && echo "  - Remote Rex hosts (via rex hosts add)"
     log_success "[DRY-RUN] Dry run completed. No files were modified."
 fi
 

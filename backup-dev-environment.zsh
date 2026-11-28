@@ -28,19 +28,19 @@ show_help() {
 Usage: $(basename "$0") [OPTIONS]
 
 Orchestrates comprehensive backup of development environment settings including:
-  - Claude, Antigravity (CLI + ~/.gemini/config), and shared ~/.agents skills (via backup-ai-settings.zsh)
+  - Claude, Antigravity (CLI + ~/.gemini/config), shared ~/.agents skills, and Rex terminal settings (via backup-ai-settings.zsh)
   - Shell configuration (.zshrc)
   - Git configuration (.gitconfig)
   - SSH configuration (.ssh/config)
   - Remaining Gemini CLI settings (.gemini, .geminirc)
   - Homebrew installed packages list (formulae and casks)
 
-Creates a timestamped zip for AI settings and a plain directory for dotfiles in data/.
+Creates a timestamped zip for AI & Rex settings and a plain directory for dotfiles in data/.
 
 Options:
   -v, --verbose         Verbose output (passed to backup-ai-settings.zsh)
   -h, --help            Show this help message
-  --skip-settings       Skip Claude & Antigravity settings backup
+  --skip-settings       Skip Claude, Antigravity & Rex settings backup
   --skip-claude         Alias for --skip-settings
   --skip-dotfiles       Skip dotfiles backup
 
@@ -51,12 +51,12 @@ Examples:
 
 Directory structure:
   data/
-    ├── ai-settings-20260703-120000.zip        # Claude & Antigravity settings backup
+    ├── ai-settings-20260703-120000.zip        # Claude, Antigravity, ~/.agents & Rex settings backup
     └── dotfiles-20260703-120000/              # Dotfiles (.zshrc, .gitconfig, .ssh-config, .gemini/, homebrew-packages.txt)
 
 Restoring from backup:
-  1. Extract AI settings:
-     unzip data/ai-settings-*.zip -d ~
+  1. Restore AI & Rex settings (rewrites paths, preserves symlinks, imports Rex preferences):
+     ./restore-ai-settings.zsh data/ai-settings-*.zip
 
   2. Restore dotfiles:
      cp data/dotfiles-*/.zshrc ~

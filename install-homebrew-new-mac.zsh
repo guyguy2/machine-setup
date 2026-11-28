@@ -42,7 +42,9 @@ CONTAINER_TOOLS=("docker")
 # Network Tools
 NETWORK_TOOLS=("telnet" "tailscale")
 
-# Terminal Applications
+# Terminal Applications (Homebrew Casks)
+# Note: Rex (by Superlogical) is installed via install_rex_app() below because it has
+# no Homebrew cask yet (`brew install rex` is the unrelated Perl rexify.org tool).
 TERMINAL_APPS=("warp" "ghostty")
 
 # Third-party Homebrew taps required before installation
@@ -109,7 +111,7 @@ OPTIONS:
     -d, --dry-run           Show what would be installed without executing
     --skip-homebrew         Skip Homebrew installation
     --skip-shell-framework  Skip Oh My Zsh installation
-    --skip-terminal         Skip terminal applications (Warp)
+    --skip-terminal         Skip terminal applications (Warp, Ghostty, Rex)
     --skip-cli-tools        Skip command line tools
     --skip-gui-apps         Skip GUI applications
 
@@ -327,7 +329,78 @@ install_terminal_apps() {
         fi
     done
 
+    # Install Rex (Superlogical) via direct DMG — no Homebrew cask exists yet
+    install_rex_app
+
     log_success "Terminal applications installation completed"
+}
+
+# Install Rex terminal app (Superlogical) directly from official DMG
+# https://www.superlogical.com
+install_rex_app() {
+    if [[ -d "/Applications/Rex.app" ]]; then
+        log_success "Rex is already installed (/Applications/Rex.app)"
+        return
+    fi
+
+    local arch
+    if [[ $(uname -m) == "arm64" ]]; then
+        arch="arm64"
+    else
+        arch="x86_64"
+    fi
+
+    local appcast_url="https://blob.superlogical.com/public/rex-app/preview-${arch}/appcast.xml"
+    local fallback_dmg_url="https://blob.superlogical.com/download/rex-app/preview/latest.dmg"
+
+    if [[ "$DRY_RUN" == true ]]; then
+        log_info "[DRY RUN] Would install terminal app: Rex (direct DMG from Superlogical, arch: $arch)"
+        return
+    fi
+
+    log_info "Installing Rex (direct DMG, arch: $arch)..."
+
+    # Resolve latest architecture-specific DMG from Sparkle appcast, falling back to latest.dmg
+    local dmg_url=""
+    dmg_url="$(curl -fsSL "$appcast_url" 2>/dev/null | grep -oE 'url="https://[^"]+\.dmg"' | head -n 1 | sed -E 's/^url="(.*)"$/\1/' || true)"
+    if [[ -z "$dmg_url" ]]; then
+        log_verbose "Could not parse Rex appcast, falling back to $fallback_dmg_url"
+        dmg_url="$fallback_dmg_url"
+    fi
+
+    local tmp_dir mount_dir dmg_path
+    tmp_dir=$(mktemp -d)
+    mount_dir="$tmp_dir/mount"
+    dmg_path="$tmp_dir/Rex.dmg"
+    mkdir -p "$mount_dir"
+
+    log_verbose "Downloading Rex from $dmg_url..."
+    if ! curl -fsSL "$dmg_url" -o "$dmg_path"; then
+        log_warning "Failed to download Rex DMG, continuing..."
+        rm -rf "$tmp_dir"
+        return
+    fi
+
+    log_verbose "Mounting Rex DMG..."
+    if ! hdiutil attach "$dmg_path" -mountpoint "$mount_dir" -nobrowse -quiet; then
+        log_warning "Failed to mount Rex DMG, continuing..."
+        rm -rf "$tmp_dir"
+        return
+    fi
+
+    if [[ -d "$mount_dir/Rex.app" ]]; then
+        log_verbose "Copying Rex.app to /Applications/Rex.app..."
+        if cp -R "$mount_dir/Rex.app" "/Applications/Rex.app"; then
+            log_success "Rex installed successfully to /Applications/Rex.app"
+        else
+            log_warning "Failed to copy Rex.app to /Applications, continuing..."
+        fi
+    else
+        log_warning "Rex.app not found inside mounted DMG, continuing..."
+    fi
+
+    hdiutil detach "$mount_dir" -quiet 2>/dev/null || true
+    rm -rf "$tmp_dir"
 }
 
 # Install command line tools

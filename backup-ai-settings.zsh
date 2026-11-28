@@ -1,8 +1,8 @@
 #!/usr/bin/env zsh
 
 # backup-ai-settings.zsh
-# Backs up Claude Code, Gemini Antigravity (CLI + global config), and shared ~/.agents skills
-# to a timestamped zip file.
+# Backs up Claude Code, Gemini Antigravity (CLI + global config), shared ~/.agents skills,
+# and Rex terminal settings to a timestamped zip file.
 
 set -euo pipefail
 
@@ -19,15 +19,19 @@ log_success() {
     echo "[SUCCESS] $*"
 }
 
+log_warning() {
+    echo "[WARNING] $*" >&2
+}
+
 # Show help message
 show_help() {
     cat << EOF
 Usage: $(basename "$0") [OPTIONS]
 
-Backs up Claude Code, Gemini Antigravity (CLI & ~/.gemini/config), and shared global skills
-(~/.agents) to a zip file in the data/ directory.
+Backs up Claude Code, Gemini Antigravity (CLI & ~/.gemini/config), shared global skills
+(~/.agents), and Rex terminal settings to a zip file in the data/ directory.
 
-Backs up essential settings for Claude Code and Gemini Antigravity on a new Mac:
+Backs up essential settings for Claude Code, Gemini Antigravity, and Rex on a new Mac:
   Claude Code:
     - ~/.claude/settings.json     (hooks, statusline, preferences)
     - ~/.claude/CLAUDE.md         (global instructions for Claude Code)
@@ -66,6 +70,11 @@ Backs up essential settings for Claude Code and Gemini Antigravity on a new Mac:
     - ~/.gemini/agents/                           (global custom subagents, if present)
     - ~/.gemini/commands/                         (global custom slash commands, if present)
     - ~/.gemini/skills/                           (top-level Gemini skills, if present)
+
+  Rex Terminal:
+    - ~/.config/rex/                              (init.lua, agent-session-start.sh, helper modules)
+    - com.superlogical.rex preferences            (filtered portable macOS plist, excluding ephemeral state)
+    - Remote Rex hosts                            (hosts.json, if any remote hosts are configured)
 
 Options:
   -o, --output FILE     Custom output filename in current directory (default: data/ai-settings-TIMESTAMP.zip)
@@ -198,6 +207,10 @@ ANTIGRAVITY_SETTINGS="$HOME/.gemini/antigravity-cli/settings.json"
 ANTIGRAVITY_KEYBINDINGS="$HOME/.gemini/antigravity-cli/keybindings.json"
 ANTIGRAVITY_DIR="$HOME/.gemini/antigravity-cli"
 
+# Define paths to Rex terminal settings
+REX_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rex"
+REX_PLIST_SRC="$HOME/Library/Preferences/com.superlogical.rex.plist"
+
 # Check if any settings exist
 FOUND_SETTINGS=false
 
@@ -239,9 +252,19 @@ if [[ -f "$GEMINI_DIR/GEMINI.md" ]]; then
     FOUND_SETTINGS=true
 fi
 
+# Check Rex
+if [[ -d "$REX_CONFIG_DIR" ]]; then
+    log_verbose "Found Rex config directory: $REX_CONFIG_DIR"
+    FOUND_SETTINGS=true
+fi
+if [[ -f "$REX_PLIST_SRC" ]]; then
+    log_verbose "Found Rex macOS preferences: $REX_PLIST_SRC"
+    FOUND_SETTINGS=true
+fi
+
 if [[ "$FOUND_SETTINGS" == false ]]; then
-    log_error "No essential settings found for Claude Code, Gemini Antigravity, or ~/.agents"
-    log_error "Expected to find ~/.claude/, ~/.gemini/antigravity-cli/, ~/.gemini/config/, or ~/.agents/skills/"
+    log_error "No essential settings found for Claude Code, Gemini Antigravity, ~/.agents, or Rex"
+    log_error "Expected to find ~/.claude/, ~/.gemini/antigravity-cli/, ~/.gemini/config/, ~/.agents/skills/, or ~/.config/rex/"
     exit 2
 fi
 
@@ -484,6 +507,108 @@ fi
 if [[ -d "$GEMINI_DIR/skills" ]]; then
     log_verbose "Copying global ~/.gemini/skills"
     copy_skills_dir "$GEMINI_DIR/skills" "$TEMP_DIR/.gemini/skills"
+fi
+
+# ----------------- Copy Rex Terminal Settings -----------------
+if [[ -d "$REX_CONFIG_DIR" ]]; then
+    log_verbose "Copying Rex config directory ($REX_CONFIG_DIR)"
+    mkdir -p "$TEMP_DIR/.config/rex"
+    rsync -a \
+        --exclude='.git/' \
+        --exclude='__pycache__/' \
+        --exclude='*.pyc' \
+        --exclude='.DS_Store' \
+        "$REX_CONFIG_DIR/" "$TEMP_DIR/.config/rex/"
+fi
+
+# Export portable macOS Rex desktop preferences (filtered XML plist)
+# Excludes machine-specific, cached, and ephemeral state (e.g. Workspace.programActivitySeen,
+# Workspace.lastFocusedSession, rex.local-server.*, RexSync.*, window frames, Sparkle runtime state).
+if [[ -f "$REX_PLIST_SRC" ]]; then
+    log_verbose "Exporting portable Rex macOS preferences from $REX_PLIST_SRC"
+    mkdir -p "$TEMP_DIR/.rex-backup"
+    if python3 - "$REX_PLIST_SRC" "$TEMP_DIR/.rex-backup/com.superlogical.rex.plist" <<'PY'
+import plistlib
+import sys
+
+src, dst = sys.argv[1], sys.argv[2]
+
+EXCLUDED_EXACT = {
+    "Workspace.programActivitySeen",
+    "Workspace.lastFocusedSession",
+    "SUHasLaunchedBefore",
+    "SULastCheckTime",
+    "SUUpdateGroupIdentifier",
+    "rex.sync.hosts-migrated.v1",
+}
+EXCLUDED_PREFIXES = (
+    "NSWindow Frame ",
+    "NS",
+    "Apple",
+    "rex.local-server.",
+    "RexSync.",
+)
+
+with open(src, "rb") as f:
+    data = plistlib.load(f)
+
+filtered = {
+    k: v
+    for k, v in data.items()
+    if k not in EXCLUDED_EXACT and not any(k.startswith(p) for p in EXCLUDED_PREFIXES)
+}
+
+if filtered:
+    with open(dst, "wb") as f:
+        plistlib.dump(filtered, f, fmt=plistlib.FMT_XML, sort_keys=True)
+PY
+    then
+        if [[ -f "$TEMP_DIR/.rex-backup/com.superlogical.rex.plist" ]]; then
+            log_verbose "Saved filtered Rex preferences plist"
+        fi
+    else
+        log_warning "Failed to export Rex macOS preferences"
+    fi
+fi
+
+# Export configured remote Rex hosts (if rex CLI is available and any hosts exist)
+REX_BIN=""
+if command -v rex &>/dev/null; then
+    REX_BIN="$(command -v rex)"
+elif [[ -x "$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex" ]]; then
+    REX_BIN="$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+fi
+
+if [[ -n "$REX_BIN" ]]; then
+    log_verbose "Checking Rex remote hosts via $REX_BIN"
+    REX_HOSTS_JSON="$("$REX_BIN" hosts list --json --timeout 2s 2>/dev/null || true)"
+    if [[ -n "$REX_HOSTS_JSON" ]]; then
+        mkdir -p "$TEMP_DIR/.rex-backup"
+        if python3 - "$REX_HOSTS_JSON" "$TEMP_DIR/.rex-backup/hosts.json" <<'PY'
+import json
+import sys
+
+raw, dst = sys.argv[1], sys.argv[2]
+data = json.loads(raw)
+hosts = data.get("hosts") or []
+if hosts:
+    with open(dst, "w", encoding="utf-8") as f:
+        json.dump({"hosts": hosts}, f, indent=2)
+        f.write("\n")
+PY
+        then
+            if [[ -f "$TEMP_DIR/.rex-backup/hosts.json" ]]; then
+                log_verbose "Saved Rex remote hosts to .rex-backup/hosts.json"
+            fi
+        else
+            log_warning "Failed to parse Rex hosts output"
+        fi
+    fi
+fi
+
+# Remove empty .rex-backup directory if neither plist nor hosts were written
+if [[ -d "$TEMP_DIR/.rex-backup" ]] && [[ -z "$(ls -A "$TEMP_DIR/.rex-backup")" ]]; then
+    rmdir "$TEMP_DIR/.rex-backup"
 fi
 
 # Create zip file preserving staged symlinks (-y) (remove any stale archive first so old entries can't linger)
