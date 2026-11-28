@@ -38,7 +38,11 @@ data ~/dev/agent-lab/skills
 data ~/dev/agent-lab/hermes
 data ~/dev/agent-lab/claude
 data ~/dev/agent-lab/bin/hermes-config
+data ~/dev/agent-lab/bin/hermes-sync
 data ~/dev/agent-lab/bin/agent-customizations
+data ~/dev/agent-lab/tools/lib/hermes_sanitize.py
+data ~/dev/agent-lab/tools/systemd/hermes-sync.service
+data ~/dev/agent-lab/tools/systemd/hermes-sync.timer
 data ~/dev/machine-setup/raspberry-pi/backup/skill
 data ~/dev/machine-setup/raspberry-pi/checkup/hermes-skill
 data ~/dev/machine-setup/raspberry-pi/services/pihole/skill

@@ -18,7 +18,7 @@ all_steps=(apt-sources apt system tailscale brew uv npm omzsh dotfiles github re
 # systemd step, and the Pi-hole local DNS record for it) and "hermes-gateway" (the Telegram bot: one per bot token).
 # The systemd step skips user units whose names start with one of these. Everything else runs on both, including
 # pihole (the worker runs a second Pi-hole), pi-status and lab.
-main_only=(rei mail dreambase hermes-gateway)
+main_only=(rei mail dreambase hermes-gateway hermes-sync)
 brew_bin=/home/linuxbrew/.linuxbrew/bin/brew
 role_file=$HOME/.config/pi-role
 
@@ -509,15 +509,21 @@ MSG
 fi
 
 if want lab; then
-  say "agent-lab units (~/dev/agent-lab/tools/systemd): vault-index timer (hourly vault index), lab Chromium (shared browser)"
+  say "agent-lab units (~/dev/agent-lab/tools/systemd): vault-index timer, hermes-sync timer (main), lab Chromium"
   lab=$HOME/dev/agent-lab
   ud=$HOME/.config/systemd/user
   if [[ ! -d $lab/tools/systemd ]]; then echo "  ~/dev/agent-lab not cloned (private; run the github and repos steps)"
   else
     for u in vault-index.service vault-index.timer; do link_dir "$lab/tools/systemd/$u" "$ud/$u"; done
+    if [[ $role == main && -f $lab/tools/systemd/hermes-sync.timer ]]; then
+      for u in hermes-sync.service hermes-sync.timer; do link_dir "$lab/tools/systemd/$u" "$ud/$u"; done
+    fi
     run systemctl --user daemon-reload
     # Enabled, not started: the index reads Google Drive through rclone, which comes back with pi-restore-state.
     run systemctl --user enable vault-index.timer
+    if [[ $role == main && -f $lab/tools/systemd/hermes-sync.timer ]]; then
+      run systemctl --user enable hermes-sync.timer
+    fi
     # lab-chromium.service: agent-lab's own installer links it, enables it and reports linger.
     if [[ -L $ud/lab-chromium.service && $(readlink -f "$ud/lab-chromium.service") == "$(readlink -f "$lab/tools/systemd/lab-chromium.service")" ]]; then
       echo "  $ud/lab-chromium.service already linked"
