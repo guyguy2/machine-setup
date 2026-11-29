@@ -26,6 +26,7 @@ The agent launchers live in `raspberry-pi/bin/` and the status web page in `rasp
 - **backup-ai-settings.zsh** - Backs up Claude Code, Gemini Antigravity, shared `~/.agents` skills, and Rex terminal settings to a timestamped zip file
 - **restore-ai-settings.zsh** - Restores Claude Code, Gemini Antigravity, shared `~/.agents` skills, and Rex terminal settings (including macOS `com.superlogical.rex` preferences) from a backup zip, fixing absolute home directory paths
 - **backup-dev-environment.zsh** - Orchestrates a comprehensive backup of AI/Rex settings and dotfiles (.zshrc, .gitconfig, Homebrew packages, etc.)
+- **setup-android-workspace.zsh** - Bootstraps the `~/dev/android` workspace framework by creating `prod/`, `wip/`, `games/`, and `prototypes/`, cloning `android-hub` and `android-cicd` from GitHub, writing `.agents/skills.json`, and running `android-hub/bootstrap.sh`
 - **google-voice-call.zsh** - Enhanced Google Voice call launcher with contacts and call history
 - **install-homebrew-new-mac.zsh** - Comprehensive Mac setup script with Homebrew installation and app configuration (including Rex via direct DMG)
 - **keep-awake.zsh** - Temporarily prevents the Mac from sleeping when the lid is closed (even on battery with no display) using `pmset disablesleep`
@@ -43,6 +44,11 @@ Each macOS script is executable and includes a `--help` option for detailed usag
 # Backup entire development environment (AI/Rex settings + dotfiles)
 ./backup-dev-environment.zsh
 
+# Bootstrap the Android workspace framework (~/dev/android) from GitHub
+./setup-android-workspace.zsh
+./setup-android-workspace.zsh --dry-run
+./setup-android-workspace.zsh --pull
+
 # Make a Google Voice call
 ./google-voice-call.zsh 8558701311
 
@@ -55,6 +61,21 @@ Each macOS script is executable and includes a `--help` option for detailed usag
 ```
 
 Make sure scripts have execution permissions: `chmod +x script-name.zsh`
+
+## Android Workspace Setup
+
+The shared Android workspace framework (skills, `AGENTS.md`, `README.md`, `scripts/`, `tools/kanban/`, and local CI/CD pipelines) lives in GitHub under `guyguy2/android-hub` and `guyguy2/android-cicd`. Individual app and game repos are backed up in their own GitHub repositories.
+
+To rebuild `~/dev/android` on a fresh Mac, run `./setup-android-workspace.zsh` (or do it manually):
+
+```bash
+mkdir -p ~/dev/android/{prod,wip,games,prototypes}
+git clone https://github.com/guyguy2/android-hub.git ~/dev/android/android-hub
+git clone https://github.com/guyguy2/android-cicd.git ~/dev/android/cicd
+bash ~/dev/android/android-hub/bootstrap.sh
+```
+
+After cloning any individual app or game repos into `prod/`, `games/`, or `wip/`, re-run `bash ~/dev/android/android-hub/bootstrap.sh` to symlink shared skills into those repos. Signing keystores live outside the repo under `~/.config/android-cicd/keystores/` and are restored separately (Dropbox + LastPass).
 
 ## Requirements
 

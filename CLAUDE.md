@@ -109,6 +109,25 @@ Backs up essential Claude Code and Gemini Antigravity CLI settings to a timestam
 # Restart terminal or CLI tools to load restored settings
 ```
 
+### setup-android-workspace.zsh
+Bootstraps the `~/dev/android` workspace framework on a fresh or existing Mac from GitHub. Because shared skills, READMEs, scripts, and `tools/kanban` live in `guyguy2/android-hub` and CI/CD pipelines live in `guyguy2/android-cicd`, no separate workspace archive is needed.
+
+**Key features:**
+- Creates the workspace root (`~/dev/android` or `--dir DIR`) and category folders (`prod/`, `wip/`, `games/`, `prototypes/`)
+- Clones `guyguy2/android-hub` into `android-hub/` and `guyguy2/android-cicd` into `cicd/` (idempotent; skips existing clones unless `--pull` is passed, and skips pulling dirty repos)
+- Writes `.agents/skills.json` if missing so agents discover both hub and `cicd` skills
+- Runs `android-hub/bootstrap.sh` to wire workspace symlinks (`AGENTS.md`, `CLAUDE.md`, `README.md`, `STATE.md`, `scripts/`, `tools/`, `.agents/skills`, `.claude/skills`, `~/.local/bin/kanban`) and sync skills into cloned sub-repos
+- Supports `--dir DIR`, `--pull`, `--skip-cicd`, `--dry-run`, `--verbose`, and `--help`
+- Structured exit codes (0=success, 1=invalid argument/conflict, 2=missing dependency, 3=git failed, 4=bootstrap failed)
+
+**Usage:**
+```bash
+./setup-android-workspace.zsh                   # Bootstrap ~/dev/android
+./setup-android-workspace.zsh --dry-run         # Preview actions
+./setup-android-workspace.zsh --pull            # Fast-forward update existing core clones
+uv run --with pytest pytest tests/test_setup_android_workspace.py -q
+```
+
 ### install-homebrew-new-mac.zsh
 Comprehensive Mac setup script that automates Homebrew installation and configuration of development environment.
 
