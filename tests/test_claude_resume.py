@@ -18,6 +18,7 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "claude-resume.py"
 spec = importlib.util.spec_from_file_location("claude_resume", SCRIPT)
+assert spec is not None and spec.loader is not None
 cr = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cr)
 

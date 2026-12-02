@@ -25,3 +25,6 @@ testpaths = ["tests"]
 venvPath = "."
 venv = ".venv"
 extraPaths = ["tests"]  # screenshots.py imports the fake mail fixture from there
+
+[tool.ty.environment]
+extra-paths = ["tests"]  # same as pyright above

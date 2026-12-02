@@ -15,6 +15,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+from typing import Any, NotRequired, TypedDict
 
 CLK_TCK = os.sysconf("SC_CLK_TCK")
 PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
@@ -228,7 +229,17 @@ def top_processes() -> dict:
 # group "agent": always-on assistants, whose status is their `unit` (the page starts and stops it). group "coding":
 # interactive tools you open in a terminal; their status is how many sessions are open. A `dashboard_unit` is a web UI
 # that runs as its own unit, on demand, beside the agent (its state is shown and controlled separately).
-AGENTS = [
+class AgentSpec(TypedDict):
+    name: str
+    kind: str
+    match: tuple[str, ...]
+    group: NotRequired[str]
+    unit: NotRequired[str]
+    dashboard_unit: NotRequired[str]
+    optional: NotRequired[bool]
+
+
+AGENTS: list[AgentSpec] = [
     {"name": "Claude Code", "kind": "Coding agent", "match": ("claude",), "group": "coding"},
     # Antigravity CLI (Homebrew cask antigravity-cli): `agy` is a symlink to its `antigravity` binary; one process per session
     {"name": "agy", "kind": "Coding agent · Antigravity CLI", "match": ("agy", "antigravity"), "group": "coding"},
@@ -582,7 +593,7 @@ def dashboards() -> list[dict]:
 SITES_FILE = Path(HOME) / "dev/websites/sites.json"
 SITE_KEYS = {"name", "what", "unit", "proxy", "port", "path", "folder"}  # required in each entry
 
-WEBSITES = [
+WEBSITES: list[dict[str, Any]] = [
     {"name": "REI dashboard", "what": "Separate dashboard app (see the REI tab); behind rei-proxy (Caddy) on 127.0.0.1:8421",
      "unit": "rei.service", "proxy": "rei-proxy.service", "port": 8446, "path": "/", "tailnet_only": True,
      "folder": "~/dev/rei"},
@@ -1267,7 +1278,7 @@ def run_check(name: str, exe: str, check) -> dict:
     return {"name": name, "command": exe, **result}
 
 
-_auth = {"at": 0.0, "data": None, "refreshing": False}
+_auth: dict[str, Any] = {"at": 0.0, "data": None, "refreshing": False}
 _auth_lock = threading.Lock()
 
 

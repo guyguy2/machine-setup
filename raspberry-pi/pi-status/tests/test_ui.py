@@ -1,6 +1,7 @@
 """Renders the real page in Chromium via Playwright."""
 
 import re
+from typing import Any
 
 import pytest
 
@@ -316,7 +317,7 @@ def test_overview_details_include_model_and_revision(make_page, base_url):
 
 
 def test_restart_button_restarts_then_reloads(make_page, base_url):
-    state = {"stale": True, "posts": []}
+    state: dict[str, Any] = {"stale": True, "posts": []}
 
     def version(route):
         route.fulfill(json={**VERSION, "stale": state["stale"], "can_restart": True, "label": "v2026-10-19 17:00 · f00ba42"})
@@ -404,7 +405,7 @@ def test_refresh_button_is_reachable_on_phone(make_page, base_url):
 
 # ---------- agent lab ----------
 
-LAB = {
+LAB: dict[str, Any] = {
     "found": True, "path": "~/dev/agent-lab",
     "agents": [{"id": "openclaw", "name": "OpenClaw", "running": False, "installed": True},
                {"id": "hermes", "name": "Hermes", "running": True, "installed": True},
@@ -1994,7 +1995,7 @@ def test_emails_queues_are_chips_above_the_pane_on_phone(make_page, base_url, si
     no_page_scroll(page)
 
 
-REI = {"units": ["rei.service", "rei-proxy.service"], "unit_state": "active", "published": True,
+REI: dict[str, Any] = {"units": ["rei.service", "rei-proxy.service"], "unit_state": "active", "published": True,
        "health": {"reachable": True, "ok": True, "version": "v2026-01-01-12:00-abc1234", "errors": 0},
        "vault_sync": {"state": "on", "last_sync": None, "last_failed": False},
        "url": "https://box.tail9.ts.net:8446/", "publish": "sudo tailscale serve --bg --https=8446 http://127.0.0.1:8421",
