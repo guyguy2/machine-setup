@@ -36,7 +36,8 @@ Usage: $(basename "$0") [OPTIONS] BACKUP_ZIP
 
 Restores Claude Code, Gemini Antigravity (CLI & ~/.gemini/config), shared ~/.agents
 skills, and Rex terminal settings (~/.config/rex/, macOS com.superlogical.rex preferences,
-and remote hosts) from a backup zip file. Automatically rewrites old home directory
+and remote hosts) from a backup zip file, or from a folder with the same layout (the ai-settings/
+folder of the mac-backup repo). Automatically rewrites old home directory
 prefixes in JSON settings, Rex scripts, and preserved symlinks.
 
 Arguments:
@@ -103,7 +104,7 @@ if [[ -z "$BACKUP_ZIP" ]]; then
 fi
 
 # Verify backup zip exists
-if [[ ! -f "$BACKUP_ZIP" ]]; then
+if [[ ! -f "$BACKUP_ZIP" && ! -d "$BACKUP_ZIP" ]]; then
     log_error "Backup file not found: $BACKUP_ZIP"
     exit 2
 fi
@@ -117,7 +118,10 @@ trap "rm -rf '$TEMP_DIR'" EXIT
 log_verbose "Using temporary directory: $TEMP_DIR"
 
 # Extract to temp directory (unzip preserves symlinks archived with zip -y)
-if ! unzip -q "$BACKUP_ZIP" -d "$TEMP_DIR"; then
+# A folder is copied so that path rewriting never touches the source
+if [[ -d "$BACKUP_ZIP" ]]; then
+    cp -a "$BACKUP_ZIP/." "$TEMP_DIR/"
+elif ! unzip -q "$BACKUP_ZIP" -d "$TEMP_DIR"; then
     log_error "Failed to extract backup zip file"
     exit 3
 fi

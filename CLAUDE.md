@@ -57,6 +57,14 @@ cp data/dotfiles-*/.ssh-config ~/.ssh/config  # if present
 # Restart terminal and AI CLI tools
 ```
 
+### push-mac-backup.zsh
+Run at the end of `backup-dev-environment.zsh` (skip with `--no-push`). Copies the backup as plain files into `~/dev/automation/mac-backup` (private `guyguy2/mac-backup`; override with `MAC_BACKUP_DIR`), commits and pushes.
+
+- Writes only into a clone containing a `.mac-backup` file; no clone means skip
+- Never pushes without a clean gitleaks scan; false positives go in that repo's `.gitleaksignore`
+- Leaves out downloaded plugins, synced skills, conversation history and credential files; from `~/.gemini` only named files are copied. This repo is public: backup data never goes here
+- Restore with `./restore-ai-settings.zsh <clone>/ai-settings` (a folder or a zip is accepted)
+
 ### backup-ai-settings.zsh
 Backs up essential Claude Code and Gemini Antigravity CLI settings to a timestamped zip file for easy restoration on a new Mac.
 

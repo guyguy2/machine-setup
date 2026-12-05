@@ -43,6 +43,7 @@ Options:
   --skip-settings       Skip Claude, Antigravity & Rex settings backup
   --skip-claude         Alias for --skip-settings
   --skip-dotfiles       Skip dotfiles backup
+  --no-push             Keep the backup local; do not push to the mac-backup repo
 
 Examples:
   $(basename "$0")                              # Create timestamped backups
@@ -53,6 +54,9 @@ Directory structure:
   data/
     ├── ai-settings-20260703-120000.zip        # Claude, Antigravity, ~/.agents & Rex settings backup
     └── dotfiles-20260703-120000/              # Dotfiles (.zshrc, .gitconfig, .ssh-config, .gemini/, homebrew-packages.txt)
+
+If ~/dev/automation/mac-backup is cloned, the backup is also committed and pushed
+there as plain files (see push-mac-backup.zsh).
 
 Restoring from backup:
   1. Restore AI & Rex settings (rewrites paths, preserves symlinks, imports Rex preferences):
@@ -70,6 +74,7 @@ Exit codes:
   1 - General error
   2 - Missing required files
   3 - Backup creation failed
+  4 - Local backup made, but not pushed to mac-backup
 
 EOF
 }
@@ -79,6 +84,7 @@ VERBOSE=false
 VERBOSE_FLAG=""
 SKIP_SETTINGS=false
 SKIP_DOTFILES=false
+NO_PUSH=false
 
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -93,6 +99,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --skip-settings|--skip-claude)
             SKIP_SETTINGS=true
+            shift
+            ;;
+        --no-push)
+            NO_PUSH=true
             shift
             ;;
         --skip-dotfiles)
@@ -313,6 +323,15 @@ log_info "Items backed up: ${#BACKED_UP_FILES[@]}"
 if [[ "$VERBOSE" == true ]]; then
     log_verbose "Backup contents:"
     ls -lha "$DATA_DIR"
+fi
+
+# Push what was just backed up to the private mac-backup repo
+PUSH_SCRIPT="$SCRIPT_DIR/push-mac-backup.zsh"
+if [[ "$NO_PUSH" == false && -x "$PUSH_SCRIPT" ]]; then
+    PUSH_ARGS=()
+    [[ "$SKIP_SETTINGS" == false ]] && PUSH_ARGS+=(--settings "$DATA_DIR/$SETTINGS_ZIP_NAME")
+    [[ "$SKIP_DOTFILES" == false && -d "$DOTFILES_DIR" ]] && PUSH_ARGS+=(--dotfiles "$DOTFILES_DIR")
+    "$PUSH_SCRIPT" "${PUSH_ARGS[@]}" || exit 4
 fi
 
 exit 0
