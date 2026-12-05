@@ -16,6 +16,7 @@ hermes-gateway.service
 hermes-sync.timer
 keyboxd.socket
 lab-chromium.service
+mac-kanban-outbox.timer
 mail-sync.timer
 mpris-proxy.service
 pi-alert-digest.timer
@@ -32,6 +33,7 @@ pk-debconf-helper.socket
 rei-proxy.service
 rei.service
 rei-vault-sync.timer
+rex.socket
 ssh-agent.socket
 vault-index.timer
 wireplumber.service

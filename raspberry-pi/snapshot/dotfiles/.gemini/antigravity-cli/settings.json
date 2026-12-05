@@ -10,6 +10,7 @@
   },
   "trustedWorkspaces": [
     "/home/guy/dev",
-    "/home/guy/dev/agent-lab"
+    "/home/guy/dev/agent-lab",
+    "/home/guy"
   ]
 }

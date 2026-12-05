@@ -530,9 +530,10 @@ upd() {
   rm -f $_upd_log
 }
 
+# DISABLED 2026-12-04: tmux autostart turned off in favor of Rex. Uncomment the if block below to restore.
 # SSH logins land in a shared tmux session "main", so work (e.g. Claude Code) survives a dropped connection.
 # Not exec'd: detaching (Ctrl+b d) leaves you in this plain shell. Skips non-SSH terminals, nested tmux, scp/rsync,
 # and scripts that need an interactive shell for its functions (NO_TMUX=1 zsh -ic ...: restore.sh, pi-checkup).
-if [[ -n $SSH_TTY && -z $TMUX && -z $NO_TMUX && $- == *i* ]] && command -v tmux >/dev/null; then
-  tmux new -A -s main
-fi
+# if [[ -n $SSH_TTY && -z $TMUX && -z $NO_TMUX && $- == *i* ]] && command -v tmux >/dev/null; then
+#   tmux new -A -s main
+# fi
