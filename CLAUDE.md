@@ -128,6 +128,13 @@ Bootstraps the `~/dev/android` workspace framework on a fresh or existing Mac fr
 uv run --with pytest pytest tests/test_setup_android_workspace.py -q
 ```
 
+### setup-app-launcher.zsh
+Restores the app launcher (the `apps` TUI) on a new Mac. Its code and `apps.json` live in the private repo `guyguy2/app-launcher`, which is the only backup; commit and push there after changes. `backup-dev-environment.zsh` does not copy it.
+
+- Clones into `~/dev/tools/app-launcher` and appends the `apps` alias to `~/.zshrc`; an existing clone or alias is left as is
+- Needs `gh auth login` first; run after `install-homebrew-new-mac.zsh`, which replaces `~/.zshrc`
+- `--dry-run` previews; `APP_LAUNCHER_REPO` overrides the clone URL (used by tests)
+
 ### install-homebrew-new-mac.zsh
 Comprehensive Mac setup script that automates Homebrew installation and configuration of development environment.
 
