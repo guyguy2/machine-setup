@@ -57,11 +57,14 @@ log_warning() {
 }
 
 # Help function
+# Inside a function $0 is the function name, so capture the script name here
+SCRIPT_NAME=$(basename "$0")
+
 show_help() {
     cat << EOF
 Google Voice Call Script v2.0.0
 
-Usage: $0 [OPTIONS] <phone_number_or_contact>
+Usage: ${SCRIPT_NAME} [OPTIONS] <phone_number_or_contact>
 
 ARGUMENTS:
     phone_number    Phone number to call (various formats supported)
@@ -83,13 +86,13 @@ SUPPORTED PHONE NUMBER FORMATS:
     855.870.1311            # Dotted format
 
 EXAMPLES:
-    $0 8558701311                           # Call US number using default browser
-    $0 +44-20-7946-0958                     # Call UK number
-    $0 -b safari 8558701311                 # Use Safari browser
-    $0 --add-contact "Pizza Place" 8558701311  # Add to contacts
-    $0 "Pizza Place"                        # Call saved contact
-    $0 --history                            # Show call history
-    $0 --dry-run 8558701311                # Preview without calling
+    ${SCRIPT_NAME} 8558701311                           # Call US number using default browser
+    ${SCRIPT_NAME} +44-20-7946-0958                     # Call UK number
+    ${SCRIPT_NAME} -b safari 8558701311                 # Use Safari browser
+    ${SCRIPT_NAME} --add-contact "Pizza Place" 8558701311  # Add to contacts
+    ${SCRIPT_NAME} "Pizza Place"                        # Call saved contact
+    ${SCRIPT_NAME} --history                            # Show call history
+    ${SCRIPT_NAME} --dry-run 8558701311                # Preview without calling
 
 BROWSERS:
     chrome      Google Chrome (default)

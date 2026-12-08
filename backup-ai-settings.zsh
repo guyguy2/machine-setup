@@ -24,9 +24,12 @@ log_warning() {
 }
 
 # Show help message
+# Inside a function $0 is the function name, so capture the script name here
+SCRIPT_NAME=$(basename "$0")
+
 show_help() {
     cat << EOF
-Usage: $(basename "$0") [OPTIONS]
+Usage: ${SCRIPT_NAME} [OPTIONS]
 
 Backs up Claude Code, Gemini Antigravity (CLI & ~/.gemini/config), shared global skills
 (~/.agents), and Rex terminal settings to a zip file in the data/ directory.
@@ -89,9 +92,9 @@ Options:
   -h, --help            Show this help message
 
 Examples:
-  $(basename "$0")                                   # Create timestamped backup in data/
-  $(basename "$0") -o my-ai-backup.zip               # Custom filename in current directory
-  $(basename "$0") --verbose                         # Show detailed output
+  ${SCRIPT_NAME}                                   # Create timestamped backup in data/
+  ${SCRIPT_NAME} -o my-ai-backup.zip               # Custom filename in current directory
+  ${SCRIPT_NAME} --verbose                         # Show detailed output
 
 Restoring from backup:
   Recommended (rewrites home paths and preserves symlinks):

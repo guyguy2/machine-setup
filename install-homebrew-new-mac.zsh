@@ -66,6 +66,9 @@ show_progress() {
 }
 
 # Help function
+# Inside a function $0 is the function name, so capture the script name here
+SCRIPT_NAME=$(basename "$0")
+
 show_help() {
     cat << EOF
 Mac Setup Script v2.1.0
@@ -73,7 +76,7 @@ Mac Setup Script v2.1.0
 Installs Homebrew, Oh My Zsh and every package in the Brewfile next to this script.
 Failed packages are listed at the end and the exit code is 4.
 
-Usage: $0 [OPTIONS]
+Usage: ${SCRIPT_NAME} [OPTIONS]
 
 OPTIONS:
     -h, --help              Show this help message
@@ -85,9 +88,9 @@ OPTIONS:
     --skip-gui-apps         Skip the Brewfile casks and Mac App Store apps
 
 EXAMPLES:
-    $0                              # Install everything
-    $0 --dry-run                    # Show what would be installed
-    $0 --skip-gui-apps --verbose    # Skip casks and App Store apps, verbose output
+    ${SCRIPT_NAME}                              # Install everything
+    ${SCRIPT_NAME} --dry-run                    # Show what would be installed
+    ${SCRIPT_NAME} --skip-gui-apps --verbose    # Skip casks and App Store apps, verbose output
 
 EXIT CODES:
     0  Success

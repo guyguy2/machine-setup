@@ -23,9 +23,12 @@ log_warning() {
 }
 
 # Show help message
+# Inside a function $0 is the function name, so capture the script name here
+SCRIPT_NAME=$(basename "$0")
+
 show_help() {
     cat << EOF
-Usage: $(basename "$0") [OPTIONS]
+Usage: ${SCRIPT_NAME} [OPTIONS]
 
 Orchestrates comprehensive backup of development environment settings including:
   - Claude, Antigravity (CLI + ~/.gemini/config), shared ~/.agents skills, and Rex terminal settings (via backup-ai-settings.zsh)
@@ -46,9 +49,9 @@ Options:
   --no-push             Keep the backup local; do not push to the mac-backup repo
 
 Examples:
-  $(basename "$0")                              # Create timestamped backups
-  $(basename "$0") --verbose                    # Show detailed output
-  $(basename "$0") --skip-dotfiles              # Only backup settings
+  ${SCRIPT_NAME}                              # Create timestamped backups
+  ${SCRIPT_NAME} --verbose                    # Show detailed output
+  ${SCRIPT_NAME} --skip-dotfiles              # Only backup settings
 
 Directory structure:
   data/
