@@ -30,7 +30,7 @@ The agent launchers live in `raspberry-pi/bin/` and the status web page in `rasp
 - **setup-app-launcher.zsh** - Clones the app launcher (private `guyguy2/app-launcher` repo) into `~/dev/tools/app-launcher` and adds the `apps` alias to `~/.zshrc`
 - **setup-android-workspace.zsh** - Bootstraps the `~/dev/android` workspace framework by creating `prod/`, `wip/`, `games/`, and `prototypes/`, cloning `android-hub` and `android-cicd` from GitHub, writing `.agents/skills.json`, and running `android-hub/bootstrap.sh`
 - **google-voice-call.zsh** - Enhanced Google Voice call launcher with contacts and call history
-- **install-homebrew-new-mac.zsh** - Comprehensive Mac setup script with Homebrew installation and app configuration (including Rex via direct DMG)
+- **install-homebrew-new-mac.zsh** - Comprehensive Mac setup script with Homebrew installation and app configuration (including Rex via the `rex-app` cask)
 - **keep-awake.zsh** - Temporarily prevents the Mac from sleeping when the lid is closed (even on battery with no display) using `pmset disablesleep`
 - **claude-resume.py** - Types `continue` + Enter into a Claude Code tmux pane after its 5-hour usage limit resets (wired in through the statusline and a StopFailure hook; see CLAUDE.md)
 

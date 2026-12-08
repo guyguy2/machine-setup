@@ -31,7 +31,7 @@ SKIP_GUI_APPS=false
 DEV_CORE_TOOLS=("git" "gh" "node" "python" "uv" "bun")
 
 # Development Tools - CLI Utilities
-DEV_CLI_UTILS=("eza" "ripgrep" "tree" "ffmpeg" "bat" "fzf" "ast-grep" "jq" "yq" "fd" "zoxide" "sd" "dust" "parallel" "procs" "mprocs" "ncdu" "lazydocker" "lazygit" "fabric-ai" "btop" "ekphos" "yazi" "pi-coding-agent" "git-crypt" "opencode" "zellij" "macmon" "todoist-cli" "whatsapp-cli" "glow" "herdr" "mlr" "inshellisense" "scrcpy")
+DEV_CLI_UTILS=("eza" "ripgrep" "tree" "ffmpeg" "bat" "fzf" "ast-grep" "jq" "yq" "fd" "zoxide" "sd" "dust" "parallel" "procs" "mprocs" "ncdu" "lazydocker" "lazygit" "fabric-ai" "btop" "ekphos" "yazi" "pi-coding-agent" "git-crypt" "opencode" "zellij" "macmon" "todoist-cli" "whatsapp-cli" "glow" "mlr" "scrcpy")
 
 # Cloud Tools
 CLOUD_TOOLS=()
@@ -43,9 +43,9 @@ CONTAINER_TOOLS=("docker")
 NETWORK_TOOLS=("telnet" "tailscale")
 
 # Terminal Applications (Homebrew Casks)
-# Note: Rex (by Superlogical) is installed via install_rex_app() below because it has
-# no Homebrew cask yet (`brew install rex` is the unrelated Perl rexify.org tool).
-TERMINAL_APPS=("warp" "ghostty")
+# Note: Rex (by Superlogical) is the `rex-app` cask (`brew install rex` is the unrelated
+# Perl rexify.org tool).
+TERMINAL_APPS=("warp" "ghostty" "rex-app")
 
 # Third-party Homebrew taps required before installation
 BREW_TAPS=("manaflow-ai/cmux" "alielsokary/tap")
@@ -329,78 +329,7 @@ install_terminal_apps() {
         fi
     done
 
-    # Install Rex (Superlogical) via direct DMG — no Homebrew cask exists yet
-    install_rex_app
-
     log_success "Terminal applications installation completed"
-}
-
-# Install Rex terminal app (Superlogical) directly from official DMG
-# https://www.superlogical.com
-install_rex_app() {
-    if [[ -d "/Applications/Rex.app" ]]; then
-        log_success "Rex is already installed (/Applications/Rex.app)"
-        return
-    fi
-
-    local arch
-    if [[ $(uname -m) == "arm64" ]]; then
-        arch="arm64"
-    else
-        arch="x86_64"
-    fi
-
-    local appcast_url="https://blob.superlogical.com/public/rex-app/preview-${arch}/appcast.xml"
-    local fallback_dmg_url="https://blob.superlogical.com/download/rex-app/preview/latest.dmg"
-
-    if [[ "$DRY_RUN" == true ]]; then
-        log_info "[DRY RUN] Would install terminal app: Rex (direct DMG from Superlogical, arch: $arch)"
-        return
-    fi
-
-    log_info "Installing Rex (direct DMG, arch: $arch)..."
-
-    # Resolve latest architecture-specific DMG from Sparkle appcast, falling back to latest.dmg
-    local dmg_url=""
-    dmg_url="$(curl -fsSL "$appcast_url" 2>/dev/null | grep -oE 'url="https://[^"]+\.dmg"' | head -n 1 | sed -E 's/^url="(.*)"$/\1/' || true)"
-    if [[ -z "$dmg_url" ]]; then
-        log_verbose "Could not parse Rex appcast, falling back to $fallback_dmg_url"
-        dmg_url="$fallback_dmg_url"
-    fi
-
-    local tmp_dir mount_dir dmg_path
-    tmp_dir=$(mktemp -d)
-    mount_dir="$tmp_dir/mount"
-    dmg_path="$tmp_dir/Rex.dmg"
-    mkdir -p "$mount_dir"
-
-    log_verbose "Downloading Rex from $dmg_url..."
-    if ! curl -fsSL "$dmg_url" -o "$dmg_path"; then
-        log_warning "Failed to download Rex DMG, continuing..."
-        rm -rf "$tmp_dir"
-        return
-    fi
-
-    log_verbose "Mounting Rex DMG..."
-    if ! hdiutil attach "$dmg_path" -mountpoint "$mount_dir" -nobrowse -quiet; then
-        log_warning "Failed to mount Rex DMG, continuing..."
-        rm -rf "$tmp_dir"
-        return
-    fi
-
-    if [[ -d "$mount_dir/Rex.app" ]]; then
-        log_verbose "Copying Rex.app to /Applications/Rex.app..."
-        if cp -R "$mount_dir/Rex.app" "/Applications/Rex.app"; then
-            log_success "Rex installed successfully to /Applications/Rex.app"
-        else
-            log_warning "Failed to copy Rex.app to /Applications, continuing..."
-        fi
-    else
-        log_warning "Rex.app not found inside mounted DMG, continuing..."
-    fi
-
-    hdiutil detach "$mount_dir" -quiet 2>/dev/null || true
-    rm -rf "$tmp_dir"
 }
 
 # Install command line tools
@@ -505,35 +434,6 @@ install_gui_apps() {
     log_success "GUI applications installation completed"
 }
 
-# Install tools not available via Homebrew
-install_extra_tools() {
-    if [[ "$SKIP_CLI_TOOLS" == true ]]; then
-        log_verbose "Skipping extra tools"
-        return
-    fi
-
-    log_info "Installing extra tools (non-Homebrew)..."
-
-    # claude-mem - persistent cross-session memory for Claude Code
-    # https://github.com/claude-mem/claude-mem
-    if [[ "$DRY_RUN" == true ]]; then
-        log_info "[DRY RUN] Would install claude-mem via npx claude-mem@latest install"
-    else
-        if ! command -v npx &> /dev/null; then
-            log_warning "npx not found - skipping claude-mem (install Node.js first)"
-        else
-            log_verbose "Installing claude-mem..."
-            if npx claude-mem@latest install; then
-                log_verbose "claude-mem installed successfully"
-            else
-                log_warning "Failed to install claude-mem, continuing..."
-            fi
-        fi
-    fi
-
-    log_success "Extra tools installation completed"
-}
-
 # Run cleanup and final steps
 cleanup_and_finalize() {
     log_info "🧹 Running cleanup and finalization..."
@@ -616,7 +516,6 @@ main() {
     install_shell_framework
     install_terminal_apps
     install_cli_tools
-    install_extra_tools
     setup_taps
     install_gui_apps
     cleanup_and_finalize

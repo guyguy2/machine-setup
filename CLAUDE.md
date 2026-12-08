@@ -157,7 +157,7 @@ Comprehensive Mac setup script that automates Homebrew installation and configur
 - DEV_CLI_UTILS: eza, ripgrep, tree, ffmpeg, macmon, glow, inshellisense, scrcpy
 - CONTAINER_TOOLS: docker
 - NETWORK_TOOLS: telnet, tailscale (CLI + tailscaled formula, not the GUI app)
-- TERMINAL_APPS: warp, ghostty (plus Rex installed via direct DMG in `install_rex_app()` since Superlogical Rex has no Homebrew cask yet)
+- TERMINAL_APPS: warp, ghostty, rex-app (Superlogical Rex)
 - DEV_GUI_APPS: visual-studio-code, docker-desktop, jetbrains-toolbox, opencode, claude, cmux (via manaflow-ai/cmux tap), antigravity-cli
 - PRODUCTIVITY_APPS: todoist, dropbox, macwhisper, iina, bettercmdtab, caskhub, handy, bramble, bentobox
 - COMMUNICATION_APPS: whatsapp, zoom, google-chrome
