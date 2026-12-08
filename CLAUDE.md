@@ -55,8 +55,8 @@ zsh -n script.zsh                        # syntax check
 ```
 
 Enable the commit hook once per clone: `git config core.hooksPath .githooks` (gitleaks, `zsh -n`/`bash -n` and shellcheck on staged
-scripts, the root tests when a root script or `tests/` changes). CI (`.github/workflows/ci.yml`) runs the same checks on every
-push: `gh run watch`. A bug fix gets a test that reproduces it first.
+scripts, the root tests when a root script or `tests/` changes). CI (`.github/workflows/ci.yml`) runs the gitleaks, bash and Pi checks on every
+push (`gh run watch`); the zsh and root-test checks run only in the hook. A bug fix gets a test that reproduces it first.
 
 ## claude-resume wiring
 
