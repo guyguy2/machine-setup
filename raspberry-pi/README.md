@@ -30,8 +30,8 @@ Follow sections 1 to 5 in order. Rules:
 - **Interactive prompts need the user.** These are the sudo password (if not passwordless), the GitHub device code
   (`github` step), the Pi-hole password (`pihole` step) and everything in section 4. Ask the user to run that
   command themselves; in Claude Code they type it with a `!` prefix, e.g. `! ~/dev/machine-setup/raspberry-pi/restore.sh --only github`.
-  The user works over SSH from a Mac, so browser sign-ins open on the Mac. `~/.claude/CLAUDE.md` (restored by the
-  `dotfiles` step) explains the redirect workaround.
+  The user works over SSH from a Mac, so browser sign-ins open on the Mac. `~/.claude/CLAUDE.md` (restored by
+  `pi-restore-state`, not the `dotfiles` step) explains the redirect workaround.
 - If a step fails, fix the cause and re-run only that step: `./restore.sh --only <step>`.
 - Finish with the checks in section 5 and report which passed and which didn't.
 

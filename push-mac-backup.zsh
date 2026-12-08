@@ -23,17 +23,27 @@ SCRIPT_NAME="$(basename "$0")"
 REPO="${MAC_BACKUP_DIR:-$HOME/dev/automation/mac-backup}"
 SETTINGS_ZIP=""
 DOTFILES_DIR=""
+FORCE_SHRINK=false
+# Shrink guard: refuse when the new backup has under half of the files already committed,
+# but only once the commit holds at least this many files
+SHRINK_MIN_COMMITTED=20
 
 show_help() {
     cat << HELP
-Usage: ${SCRIPT_NAME} [--settings ZIP] [--dotfiles DIR]
+Usage: ${SCRIPT_NAME} [--settings ZIP] [--dotfiles DIR] [--force-shrink]
 
 Copies a backup into the mac-backup clone, commits and pushes it.
 backup-dev-environment.zsh runs this for you.
 
   --settings ZIP   AI settings zip from backup-ai-settings.zsh
   --dotfiles DIR   dotfiles folder from backup-dev-environment.zsh
+  --force-shrink   Push even if the backup has far fewer files than the last commit
   -h, --help       Show this help message
+
+Shrink guard: the backup replaces what the clone holds (files no longer present are deleted).
+If the new backup has fewer than half of the files committed in HEAD under the same folders
+(ai-settings, dotfiles), and HEAD holds at least ${SHRINK_MIN_COMMITTED}, it is refused before the clone is
+touched. This catches a backup run on a fresh Mac before its settings were restored.
 
 Clone: ~/dev/automation/mac-backup (override with MAC_BACKUP_DIR). It must contain
 a .mac-backup file, so the backup is never written into some other repo.
@@ -45,6 +55,7 @@ Exit codes:
   0 - Pushed, nothing to push, or no clone (skipped)
   1 - General / argument error
   4 - Not pushed (possible secret, gitleaks missing, or git push failed)
+  5 - Refused by the shrink guard; nothing was written, committed or pushed
 HELP
 }
 
@@ -53,6 +64,10 @@ while [[ $# -gt 0 ]]; do
         -h|--help)
             show_help
             exit 0
+            ;;
+        --force-shrink)
+            FORCE_SHRINK=true
+            shift
             ;;
         --settings|--dotfiles)
             if [[ $# -lt 2 ]]; then
@@ -117,12 +132,38 @@ fi
 if [[ -n "$DOTFILES_DIR" ]]; then
     mkdir "$STAGE/dotfiles"
     # Allowlist: ~/.gemini also holds credentials and conversation history
-    for f in .zshrc .gitconfig .ssh-config .geminirc homebrew-packages.txt \
+    for f in .zshrc .gitconfig .ssh-config .geminirc Brewfile.dump \
         .gemini/settings.json .gemini/AGENTS.md .gemini/trustedFolders.json .gemini/projects.json; do
         [[ -f "$DOTFILES_DIR/$f" ]] || continue
         mkdir -p "$STAGE/dotfiles/${f:h}"
         cp -L "$DOTFILES_DIR/$f" "$STAGE/dotfiles/$f"
     done
+fi
+
+# Shrink guard. Runs before gitleaks and before anything in the clone is touched, because the
+# rsync below deletes. It compares only the folders this run replaces (a run with just dotfiles
+# must not be measured against the committed ai-settings), counting files and symlinks on both sides.
+if [[ "$FORCE_SHRINK" == false ]] && git -C "$REPO" rev-parse --verify -q HEAD >/dev/null 2>&1; then
+    SYNC_DIRS=()
+    for dir in ai-settings dotfiles; do
+        [[ -d "$STAGE/$dir" ]] && SYNC_DIRS+=("$dir")
+    done
+    if [[ ${#SYNC_DIRS[@]} -gt 0 ]]; then
+        COMMITTED=$(git -C "$REPO" ls-tree -r --name-only HEAD -- "${SYNC_DIRS[@]}" | wc -l | tr -d ' ')
+        NEW_COUNT=0
+        for dir in "${SYNC_DIRS[@]}"; do
+            NEW_COUNT=$(( NEW_COUNT + $(find "$STAGE/$dir" ! -type d | wc -l | tr -d ' ') ))
+        done
+        if [[ $COMMITTED -ge $SHRINK_MIN_COMMITTED && $(( NEW_COUNT * 2 )) -lt $COMMITTED ]]; then
+            RERUN="$SCRIPT_NAME --force-shrink"
+            [[ -n "$SETTINGS_ZIP" ]] && RERUN+=" --settings $SETTINGS_ZIP"
+            [[ -n "$DOTFILES_DIR" ]] && RERUN+=" --dotfiles $DOTFILES_DIR"
+            log_error "Refusing to push: the new backup has $NEW_COUNT files in ${SYNC_DIRS[*]}, but the last commit in $REPO has $COMMITTED (under half)."
+            log_error "This looks like a backup of a fresh or half-restored Mac. Restore first: ./restore-ai-settings.zsh $REPO/ai-settings"
+            log_error "If the drop is intended, run: $RERUN"
+            exit 5
+        fi
+    fi
 fi
 
 if command -v gitleaks >/dev/null 2>&1; then

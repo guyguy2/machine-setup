@@ -81,7 +81,7 @@ def _inputs(tmp_path: Path, extra: dict | None = None) -> tuple[Path, Path]:
     for name in (
         ".zshrc",
         ".gitconfig",
-        "homebrew-packages.txt",
+        "Brewfile.dump",
         ".gemini/settings.json",
         ".gemini/oauth_creds.json",
         ".gemini/history/chat.json",
@@ -110,7 +110,7 @@ EXPECTED = {
     "ai-settings/.claude/skills/mine/.gitignore",
     "dotfiles/.zshrc",
     "dotfiles/.gitconfig",
-    "dotfiles/homebrew-packages.txt",
+    "dotfiles/Brewfile.dump",
     "dotfiles/.gemini/settings.json",
     "plugins.txt",
 }
@@ -212,3 +212,100 @@ def test_restore_accepts_a_folder(tmp_path: Path):
     assert res.returncode == 0, res.stderr + res.stdout
     assert (tmp_path / "home/.claude/CLAUDE.md").read_text() == "global\n"
     assert (folder / ".claude/CLAUDE.md").exists()
+
+
+def _many(n: int) -> dict:
+    return {f".claude/commands/c{i}.md": "x\n" for i in range(n)}
+
+
+def test_shrink_guard_refuses_a_near_empty_backup_and_leaves_the_clone_alone(tmp_path: Path):
+    env = _env(tmp_path)
+    clone, bare = _clone(tmp_path)
+    assert _push(env, *_inputs(tmp_path, _many(25))).returncode == 0
+    before = _git(bare, "rev-parse", "main")
+    local_before = _git(clone, "rev-parse", "HEAD")
+
+    res = _push(env, *_inputs(tmp_path))
+
+    assert res.returncode == 5, res.stderr + res.stdout
+    assert "--force-shrink" in res.stderr
+    assert f"--settings {tmp_path / 'ai.zip'}" in res.stderr
+    assert _git(bare, "rev-parse", "main") == before
+    assert _git(clone, "rev-parse", "HEAD") == local_before
+    assert _git(clone, "status", "--porcelain") == ""
+    assert (clone / "ai-settings/.claude/commands/c24.md").exists()
+
+
+def test_force_shrink_allows_the_smaller_backup(tmp_path: Path):
+    env = _env(tmp_path)
+    clone, bare = _clone(tmp_path)
+    assert _push(env, *_inputs(tmp_path, _many(25))).returncode == 0
+    zip_path, dotfiles = _inputs(tmp_path)
+
+    res = subprocess.run(
+        [str(PUSH), "--force-shrink", "--settings", str(zip_path), "--dotfiles", str(dotfiles)],
+        env=env, capture_output=True, text=True,
+    )
+
+    assert res.returncode == 0, res.stderr + res.stdout
+    assert _remote_files(bare) == EXPECTED
+    assert not (clone / "ai-settings/.claude/commands/c0.md").exists()
+
+
+def test_dotfiles_only_run_is_not_measured_against_committed_settings(tmp_path: Path):
+    env = _env(tmp_path)
+    _, bare = _clone(tmp_path)
+    assert _push(env, *_inputs(tmp_path, _many(25))).returncode == 0
+    _, dotfiles = _inputs(tmp_path)
+
+    res = subprocess.run(
+        [str(PUSH), "--dotfiles", str(dotfiles)], env=env, capture_output=True, text=True,
+    )
+
+    assert res.returncode == 0, res.stderr + res.stdout
+    assert "ai-settings/.claude/commands/c24.md" in _remote_files(bare)
+
+
+def test_a_backup_of_exactly_half_the_committed_files_is_allowed(tmp_path: Path):
+    env = _env(tmp_path)
+    clone, bare = _clone(tmp_path)
+    assert _push(env, *_inputs(tmp_path, _many(30))).returncode == 0
+    committed = len([f for f in _remote_files(bare) if f.startswith(("ai-settings/", "dotfiles/"))])
+    base = len(EXPECTED) - 2  # without .mac-backup and plugins.txt: the files every backup has
+    assert committed == 30 + base
+
+    just_under = _push(env, *_inputs(tmp_path, _many(committed // 2 - base - 1)))
+    assert just_under.returncode == 5, just_under.stderr + just_under.stdout
+    assert _git(clone, "status", "--porcelain") == ""
+
+    exactly_half = _push(env, *_inputs(tmp_path, _many(committed // 2 - base)))
+    assert exactly_half.returncode == 0, exactly_half.stderr + exactly_half.stdout
+
+
+def test_shrink_guard_help_documents_exit_code_5():
+    res = subprocess.run([str(PUSH), "--help"], capture_output=True, text=True)
+
+    assert res.returncode == 0
+    assert "5 - Refused by the shrink guard" in res.stdout
+    assert "--force-shrink" in res.stdout
+
+
+def test_custom_automation_files_reach_the_clone_with_the_executable_bit(tmp_path: Path):
+    env = _env(tmp_path)
+    clone, bare = _clone(tmp_path)
+    zip_path, dotfiles = _inputs(tmp_path)
+    with zipfile.ZipFile(zip_path, "a") as z:
+        gate = zipfile.ZipInfo(".custom-backup/bin/mac-gate")
+        gate.external_attr = 0o100755 << 16
+        z.writestr(gate, "#!/bin/sh\n")
+        z.writestr(".custom-backup/LaunchAgents/com.rhtrade.heartbeat.plist", "<plist/>\n")
+
+    assert _push(env, zip_path, dotfiles).returncode == 0
+
+    assert {
+        "ai-settings/.custom-backup/bin/mac-gate",
+        "ai-settings/.custom-backup/LaunchAgents/com.rhtrade.heartbeat.plist",
+    } <= _remote_files(bare)
+    modes = _git(bare, "ls-tree", "main", "ai-settings/.custom-backup/bin/mac-gate")
+    assert modes.startswith("100755")
+    assert os.access(clone / "ai-settings/.custom-backup/bin/mac-gate", os.X_OK)

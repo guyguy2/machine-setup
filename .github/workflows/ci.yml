@@ -1,6 +1,7 @@
 # Minimal CI for this public repo (agent-lab/reviews R-048): secret scan of the whole history, syntax and
-# shellcheck on the bash scripts, the pi-checkup and pi-alert tests. The pre-commit hook (.githooks/pre-commit) runs the
-# same checks locally on staged changes.
+# shellcheck on the bash scripts, the pi-checkup and pi-alert tests. The macos job runs zsh -n on the root zsh
+# scripts and the root tests (tests/). The pre-commit hook (.githooks/pre-commit) runs the same checks locally on
+# staged changes.
 name: ci
 on:
   push:
@@ -45,3 +46,25 @@ jobs:
         run: pipx run pytest -q raspberry-pi/checkup/tests
       - name: pi-alert tests
         run: pipx run pytest -q raspberry-pi/alert/tests
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: zsh -n on the root scripts
+        run: |
+          fail=0
+          for f in *.zsh; do
+            echo "$f"; zsh -n "$f" || fail=1
+          done
+          exit $fail
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: root tests
+        run: |
+          brew list tmux >/dev/null 2>&1 || brew install tmux
+          python3 -m pip install pytest
+          python3 -m pytest -q tests

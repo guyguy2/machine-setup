@@ -266,22 +266,24 @@ sys.exit(0)
     assert any(line.startswith("config reload") for line in rex_calls)
 
 
-def test_install_script_mentions_rex_in_help_and_terminal_phase():
+def test_install_script_installs_rex_from_the_brewfile():
+    brewfile = (REPO_ROOT / "Brewfile").read_text(encoding="utf-8")
+    assert 'cask "rex-app"' in brewfile
+
     help_res = subprocess.run([str(INSTALL_SCRIPT), "--help"], capture_output=True, text=True)
     assert help_res.returncode == 0
-    assert "Rex" in help_res.stdout
+    assert "Brewfile" in help_res.stdout
 
     dry_res = subprocess.run(
         [
             str(INSTALL_SCRIPT),
             "--dry-run",
+            "--verbose",
             "--skip-homebrew",
             "--skip-shell-framework",
-            "--skip-cli-tools",
-            "--skip-gui-apps",
         ],
         capture_output=True,
         text=True,
     )
     assert dry_res.returncode == 0, dry_res.stderr + dry_res.stdout
-    assert "Rex" in dry_res.stdout
+    assert "cask: rex-app" in dry_res.stdout

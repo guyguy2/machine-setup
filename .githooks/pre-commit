@@ -6,7 +6,8 @@
 #   2. this Pi's tailnet name in the staged lines (save.sh checks the snapshot the same way; write <tailnet>)
 #   3. bash -n and shellcheck -S warning on staged bash scripts (snapshot/: bash -n only); the pi-checkup tests when checkup/ is staged,
 #      the pi-alert tests when alert/ is
-# CI (.github/workflows/ci.yml) runs 1 and 3 on every push.
+#   4. zsh -n on staged zsh scripts; the root tests (tests/) when a root script or tests/ is staged
+# CI (.github/workflows/ci.yml) runs 1 and 3 on every push, and 4 on macOS.
 set -e
 root=$(git rev-parse --show-toplevel)
 fail=0
@@ -33,6 +34,8 @@ for f in $(git diff --cached --name-only --diff-filter=ACMR); do
       # snapshot/ holds copies of this Pi's files (save.sh commits them), not this repo's code: syntax only
       case $f in raspberry-pi/snapshot/*) continue ;; esac
       if command -v shellcheck >/dev/null 2>&1; then shellcheck -S warning "$root/$f" || fail=1; fi ;;
+    '#!'*zsh*)
+      if command -v zsh >/dev/null 2>&1; then zsh -n "$root/$f" || fail=1; fi ;;
   esac
 done
 
@@ -43,6 +46,12 @@ fi
 if git diff --cached --name-only | grep -q '^raspberry-pi/alert/'; then
   if command -v uvx >/dev/null 2>&1; then uvx pytest -q "$root/raspberry-pi/alert/tests" >&2 || fail=1
   else echo "pre-commit: uvx not found: pi-alert tests skipped" >&2; fi
+fi
+
+# Root scripts and their tests (not raspberry-pi/): a root *.zsh or *.py, or anything in tests/
+if git diff --cached --name-only | grep -qE '^(tests/|[^/]+\.(zsh|py)$)'; then
+  if command -v uvx >/dev/null 2>&1; then uvx pytest -q "$root/tests" >&2 || fail=1
+  else echo "pre-commit: uvx not found: root tests skipped" >&2; fi
 fi
 
 [ "$fail" = 0 ] || { echo "pre-commit: fix the above, or commit with --no-verify to skip" >&2; exit 1; }

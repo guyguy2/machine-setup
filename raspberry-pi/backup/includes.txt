@@ -15,6 +15,8 @@ signins ~/.config/gh
 signins ~/.config/gcloud
 signins ~/.config/todoist-cli
 signins ~/.claude/.credentials.json
+# Claude Code's personal instructions for this Pi: kept out of the public snapshot.
+data ~/.claude/CLAUDE.md
 # Claude Code's settings and MCP server tokens (plaintext).
 signins ~/.claude.json
 # agy (Antigravity CLI): OAuth token, plugin and MCP config (may hold tokens). Its settings.json and ~/dev/statusline.sh

@@ -19,7 +19,7 @@ dotfiles=(
   .config/systemd/user/pi-status.service
   .config/systemd/user/hermes-dashboard.service .config/systemd/user/hermes-proxy.service .config/systemd/user/openclaw-gateway.service
   .config/systemd/user/hermes-gateway.service  # written by `hermes gateway install`; the Telegram bot (main Pi only)
-  .claude/CLAUDE.md .claude/settings.json .claude/statusline-eastwood.sh
+  .claude/settings.json .claude/statusline-eastwood.sh  # ~/.claude/CLAUDE.md is personal: encrypted backup (includes.txt), not here
   .gemini/antigravity-cli/settings.json dev/statusline.sh  # agy (Antigravity CLI): settings (status line, permissions) and its status line script
 )
 # Files under ~/.config/systemd/user deliberately left out of the snapshot because a step of restore.sh writes them

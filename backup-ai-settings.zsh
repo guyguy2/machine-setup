@@ -50,6 +50,13 @@ Backs up essential settings for Claude Code, Gemini Antigravity, and Rex on a ne
     - ~/.agents/.skill-lock.json  (skill lock metadata, if present)
     - ~/.local/bin/*              (only symlinks pointing into ~/.agents/skills/)
 
+  Custom automation (stored under .custom-backup/ so a plain unzip never activates it):
+    - ~/.local/bin/{ask,q,imessage-gate,kanban-gate,mac-gate,vault-gate}
+                                  (plain scripts only: no binaries, no symlinks)
+    - ~/Library/LaunchAgents/{com.guy.backlog-loop,com.happypuppy.kanban,com.rhtrade.*,
+                              local.pi-backup.rest-server}.plist
+                                  (explicit allowlist; third-party agents are never copied)
+
   Gemini Antigravity CLI & Global Customizations:
     - ~/.gemini/antigravity-cli/settings.json     (main CLI configuration file)
     - ~/.gemini/antigravity-cli/keybindings.json  (custom shortcut keybindings, if present)
@@ -191,6 +198,10 @@ copy_skills_dir() {
         fi
     done
 }
+
+# Allowlists for custom automation (explicit names only, never "everything else")
+CUSTOM_BIN_SCRIPTS=(ask q imessage-gate kanban-gate mac-gate vault-gate)
+CUSTOM_LAUNCH_AGENTS=(com.guy.backlog-loop.plist com.happypuppy.kanban.plist 'com.rhtrade.*.plist' local.pi-backup.rest-server.plist)
 
 # Define paths to essential Claude Code settings
 CLAUDE_SETTINGS="$HOME/.claude/settings.json"
@@ -394,6 +405,36 @@ if [[ -d "$HOME/.local/bin" ]]; then
         fi
     done
 fi
+
+# ----------------- Copy custom ~/.local/bin scripts and LaunchAgents -----------------
+# Only allowlisted names, only regular files (symlinks are skipped), and for bin only text
+# scripts that start with a "#!" line (compiled binaries are skipped). Kept under .custom-backup/
+# instead of mirroring ~/.local/bin and ~/Library/LaunchAgents: restore-ai-settings.zsh copies those
+# with per-file safety, and unzipping into ~ must not drop a plist where launchd would load it.
+for custom_name in "${CUSTOM_BIN_SCRIPTS[@]}"; do
+    custom_src="$HOME/.local/bin/$custom_name"
+    if [[ -L "$custom_src" || ! -f "$custom_src" ]]; then
+        continue
+    fi
+    if [[ "$(head -c 2 "$custom_src")" != "#!" ]]; then
+        log_verbose "Skipping non-script ~/.local/bin/$custom_name"
+        continue
+    fi
+    log_verbose "Copying custom script: ~/.local/bin/$custom_name"
+    mkdir -p "$TEMP_DIR/.custom-backup/bin"
+    cp -p "$custom_src" "$TEMP_DIR/.custom-backup/bin/$custom_name"
+done
+
+for custom_pattern in "${CUSTOM_LAUNCH_AGENTS[@]}"; do
+    for custom_src in "$HOME/Library/LaunchAgents"/${~custom_pattern}(N); do
+        if [[ -L "$custom_src" || ! -f "$custom_src" ]]; then
+            continue
+        fi
+        log_verbose "Copying custom LaunchAgent: ${custom_src:t}"
+        mkdir -p "$TEMP_DIR/.custom-backup/LaunchAgents"
+        cp -p "$custom_src" "$TEMP_DIR/.custom-backup/LaunchAgents/${custom_src:t}"
+    done
+done
 
 # ----------------- Copy Antigravity CLI Files (~/.gemini/antigravity-cli) -----------------
 if [[ -f "$ANTIGRAVITY_SETTINGS" || -f "$ANTIGRAVITY_KEYBINDINGS" || -d "$ANTIGRAVITY_DIR/bin" || -d "$ANTIGRAVITY_DIR/commands" || -d "$ANTIGRAVITY_DIR/skills" || -d "$ANTIGRAVITY_DIR/agents" || -d "$ANTIGRAVITY_DIR/plugins" ]]; then

@@ -53,7 +53,7 @@ Examples:
 Directory structure:
   data/
     ├── ai-settings-20260703-120000.zip        # Claude, Antigravity, ~/.agents & Rex settings backup
-    └── dotfiles-20260703-120000/              # Dotfiles (.zshrc, .gitconfig, .ssh-config, .gemini/, homebrew-packages.txt)
+    └── dotfiles-20260703-120000/              # Dotfiles (.zshrc, .gitconfig, .ssh-config, .gemini/, Brewfile.dump)
 
 If ~/dev/automation/mac-backup is cloned, the backup is also committed and pushed
 there as plain files (see push-mac-backup.zsh).
@@ -250,23 +250,16 @@ if [[ "$SKIP_DOTFILES" == false ]]; then
         log_verbose ".geminirc not found, skipping"
     fi
 
-    # Capture Homebrew installed packages
+    # Capture what is installed as a Brewfile, to compare with the repo's Brewfile:
+    #   brew bundle dump --file=- | diff - Brewfile
     if command -v brew &>/dev/null; then
-        log_verbose "Capturing Homebrew package list"
-        BREW_FILE="$DOTFILES_DIR/homebrew-packages.txt"
-        {
-            echo "Homebrew Installed Packages"
-            echo "Generated: $(date '+%Y-%m-%d %H:%M:%S')"
-            echo "Homebrew: $(brew --version | head -1)"
-            echo ""
-            echo "=== Formulae ==="
-            brew list --formula 2>/dev/null || echo "(none)"
-            echo ""
-            echo "=== Casks ==="
-            brew list --cask 2>/dev/null || echo "(none)"
-        } > "$BREW_FILE"
-        DOTFILES_COLLECTED=true
-        log_verbose "Homebrew package list saved"
+        log_verbose "Capturing Homebrew packages as a Brewfile"
+        if brew bundle dump --file="$DOTFILES_DIR/Brewfile.dump" --force &>/dev/null; then
+            DOTFILES_COLLECTED=true
+            log_verbose "Brewfile.dump saved"
+        else
+            log_warning "brew bundle dump failed, skipping the package list"
+        fi
     else
         log_verbose "Homebrew not found, skipping package list"
     fi
@@ -285,7 +278,8 @@ fi
 # Verify at least something was backed up
 if [[ ${#BACKED_UP_FILES[@]} -eq 0 ]]; then
     log_error "No files were backed up"
-    rm -rf "$DATA_DIR"
+    # Remove data/ only if this run left it empty; it also holds earlier backups
+    rmdir "$DATA_DIR" 2>/dev/null || true
     exit 2
 fi
 

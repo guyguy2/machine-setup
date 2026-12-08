@@ -64,3 +64,6 @@ node_modules/
 
 # save.sh builds the snapshot here before swapping it in (left only if it was killed)
 raspberry-pi/.snapshot-new.*
+
+# Antigravity CLI project link (symlink to a local path; machine-specific)
+.antigravitycli/

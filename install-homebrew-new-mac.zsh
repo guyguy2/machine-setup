@@ -2,8 +2,8 @@
 
 # Mac Setup Script
 # Author: Auto-generated improvement
-# Version: 2.0.0
-# Description: Installs Homebrew and various tools/apps on a new Mac with enhanced features
+# Version: 2.1.0
+# Description: Installs Homebrew, Oh My Zsh and everything in the Brewfile (formulae, casks, App Store apps) on a new Mac
 
 set -euo pipefail  # Exit on error, undefined vars, pipe failures
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -21,47 +21,11 @@ VERBOSE=false
 DRY_RUN=false
 SKIP_HOMEBREW=false
 SKIP_SHELL_FRAMEWORK=false
-SKIP_TERMINAL=false
 SKIP_CLI_TOOLS=false
 SKIP_GUI_APPS=false
 
-# Package arrays organized by theme/group
-
-# Development Tools - Core
-DEV_CORE_TOOLS=("git" "gh" "node" "python" "uv" "bun")
-
-# Development Tools - CLI Utilities
-DEV_CLI_UTILS=("eza" "ripgrep" "tree" "ffmpeg" "bat" "fzf" "ast-grep" "jq" "yq" "fd" "zoxide" "sd" "dust" "parallel" "procs" "mprocs" "ncdu" "lazydocker" "lazygit" "fabric-ai" "btop" "ekphos" "yazi" "pi-coding-agent" "git-crypt" "opencode" "zellij" "macmon" "todoist-cli" "whatsapp-cli" "glow" "mlr" "scrcpy")
-
-# Cloud Tools
-CLOUD_TOOLS=()
-
-# Development Tools - Containers
-CONTAINER_TOOLS=("docker")
-
-# Network Tools
-NETWORK_TOOLS=("telnet" "tailscale")
-
-# Terminal Applications (Homebrew Casks)
-# Note: Rex (by Superlogical) is the `rex-app` cask (`brew install rex` is the unrelated
-# Perl rexify.org tool).
-TERMINAL_APPS=("warp" "ghostty" "rex-app")
-
-# Third-party Homebrew taps required before installation
-BREW_TAPS=("manaflow-ai/cmux" "alielsokary/tap")
-
-# GUI Applications - Development
-DEV_GUI_APPS=("visual-studio-code" "docker-desktop" "jetbrains-toolbox" "claude" "claude-code@latest" "gcloud-cli" "cmux" "antigravity-cli")
-
-# GUI Applications - Productivity
-PRODUCTIVITY_APPS=("todoist-app" "dropbox" "macwhisper" "iina" "microsoft-onenote" "localsend" "mole" "antigravity" "bettercmdtab" "caskhub" "handy" "bramble" "bentobox")
-
-# GUI Applications - Communication
-COMMUNICATION_APPS=("whatsapp" "zoom" "google-chrome" "googleworkspace-cli")
-
-# Legacy arrays for backward compatibility (combined from groups)
-CLI_TOOLS=("${DEV_CORE_TOOLS[@]}" "${DEV_CLI_UTILS[@]}" "${CLOUD_TOOLS[@]}" "${CONTAINER_TOOLS[@]}" "${NETWORK_TOOLS[@]}")
-GUI_APPS=("${DEV_GUI_APPS[@]}" "${PRODUCTIVITY_APPS[@]}" "${COMMUNICATION_APPS[@]}")
+# Packages live in the Brewfile next to this script (taps, formulae, casks, Mac App Store apps); BREWFILE overrides it
+BREWFILE="${BREWFILE:-$SCRIPT_DIR/Brewfile}"
 
 # Minimum disk space required (in GB)
 MIN_DISK_SPACE_GB=5
@@ -89,6 +53,9 @@ log_success() {
     echo "[SUCCESS] $*"
 }
 
+# Items that failed to install, listed in the final summary
+FAILED_ITEMS=()
+
 # Progress indicator
 show_progress() {
     local current=$1
@@ -101,7 +68,10 @@ show_progress() {
 # Help function
 show_help() {
     cat << EOF
-Mac Setup Script v2.0.0
+Mac Setup Script v2.1.0
+
+Installs Homebrew, Oh My Zsh and every package in the Brewfile next to this script.
+Failed packages are listed at the end and the exit code is 4.
 
 Usage: $0 [OPTIONS]
 
@@ -111,21 +81,20 @@ OPTIONS:
     -d, --dry-run           Show what would be installed without executing
     --skip-homebrew         Skip Homebrew installation
     --skip-shell-framework  Skip Oh My Zsh installation
-    --skip-terminal         Skip terminal applications (Warp, Ghostty, Rex)
-    --skip-cli-tools        Skip command line tools
-    --skip-gui-apps         Skip GUI applications
+    --skip-cli-tools        Skip the Brewfile formulae (command line tools)
+    --skip-gui-apps         Skip the Brewfile casks and Mac App Store apps
 
 EXAMPLES:
     $0                              # Install everything
     $0 --dry-run                    # Show what would be installed
-    $0 --skip-gui-apps --verbose    # Skip GUI apps with verbose output
+    $0 --skip-gui-apps --verbose    # Skip casks and App Store apps, verbose output
 
 EXIT CODES:
     0  Success
     1  General error
     2  Missing dependency
     3  Network error
-    4  Installation failed
+    4  Installation failed (one or more packages did not install)
     5  Insufficient disk space
 EOF
 }
@@ -180,7 +149,7 @@ install_homebrew() {
         return
     fi
 
-    log_info "🍺 Installing Homebrew..."
+    log_info "Installing Homebrew..."
 
     # Check if Homebrew is already installed
     if command -v brew &> /dev/null; then
@@ -229,7 +198,7 @@ install_oh_my_zsh() {
         return
     fi
 
-    log_info "💻 Installing Oh My Zsh..."
+    log_info "Installing Oh My Zsh..."
 
     # Check if Oh My Zsh is already installed
     if [[ -d "$HOME/.oh-my-zsh" ]]; then
@@ -255,29 +224,7 @@ install_oh_my_zsh() {
     if [[ -d "$HOME/.oh-my-zsh" ]]; then
         log_success "Oh My Zsh installed successfully"
         log_info "You can customize your Oh My Zsh configuration in ~/.zshrc"
-
-        # Copy custom .zshrc if it exists alongside this script
-        if [[ -f "$SCRIPT_DIR/.zshrc" ]]; then
-            log_info "Found .zshrc in $SCRIPT_DIR, copying to home directory..."
-
-            if [[ "$DRY_RUN" == true ]]; then
-                log_info "[DRY RUN] Would back up ~/.zshrc (if present) and copy $SCRIPT_DIR/.zshrc to ~/.zshrc"
-            else
-                if [[ -f "$HOME/.zshrc" ]]; then
-                    local zshrc_backup="$HOME/.zshrc.backup.$(date +%Y%m%d-%H%M%S)"
-                    log_verbose "Backing up existing ~/.zshrc to $zshrc_backup"
-                    cp "$HOME/.zshrc" "$zshrc_backup"
-                fi
-                log_verbose "Copying $SCRIPT_DIR/.zshrc to $HOME/.zshrc"
-                if cp "$SCRIPT_DIR/.zshrc" "$HOME/.zshrc"; then
-                    log_success "Custom .zshrc copied successfully"
-                else
-                    log_warning "Failed to copy .zshrc, you may need to do this manually"
-                fi
-            fi
-        else
-            log_verbose "No .zshrc found in $SCRIPT_DIR, skipping custom configuration"
-        fi
+        log_info "Restore your own ~/.zshrc from the mac-backup dotfiles afterwards (see NEWMAC.md)"
     else
         log_error "Oh My Zsh installation failed - directory not found"
         exit $EXIT_INSTALL_FAILED
@@ -294,149 +241,121 @@ install_shell_framework() {
     install_oh_my_zsh
 }
 
-# Install terminal applications
-install_terminal_apps() {
-    if [[ "$SKIP_TERMINAL" == true ]]; then
-        log_verbose "Skipping terminal applications"
+# Install the zsh-syntax-highlighting plugin that ~/.zshrc lists in plugins=(...)
+install_zsh_plugins() {
+    if [[ "$SKIP_SHELL_FRAMEWORK" == true ]]; then
         return
     fi
 
-    log_info "🚀 Installing terminal applications..."
+    local plugin_dir="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-syntax-highlighting"
 
-    local total=${#TERMINAL_APPS[@]}
-    local current=0
+    if [[ -d "$plugin_dir" ]]; then
+        log_verbose "zsh-syntax-highlighting is already installed"
+        return
+    fi
 
-    for app in "${TERMINAL_APPS[@]}"; do
-        current=$((current + 1))
-        show_progress $current $total "Installing $app"
+    if [[ "$DRY_RUN" == true ]]; then
+        log_info "[DRY RUN] Would clone zsh-syntax-highlighting into $plugin_dir"
+        return
+    fi
 
-        if [[ "$DRY_RUN" == true ]]; then
-            log_info "[DRY RUN] Would install terminal app: $app"
-            continue
-        fi
+    if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
+        log_warning "Oh My Zsh is not installed, skipping the zsh-syntax-highlighting plugin"
+        return
+    fi
 
-        log_verbose "Installing $app..."
-        if ! brew install --cask "$app"; then
-            log_warning "Failed to install $app, continuing..."
-            continue
-        fi
-
-        # Verify installation
-        if brew list --cask | grep -q "^$app$"; then
-            log_verbose "$app installed successfully"
-        else
-            log_warning "$app installation could not be verified"
-        fi
-    done
-
-    log_success "Terminal applications installation completed"
+    log_info "Installing the zsh-syntax-highlighting plugin..."
+    if git clone --depth 1 https://github.com/zsh-users/zsh-syntax-highlighting.git "$plugin_dir"; then
+        log_success "zsh-syntax-highlighting installed"
+    else
+        log_warning "Failed to install zsh-syntax-highlighting, continuing..."
+        FAILED_ITEMS+=("zsh-syntax-highlighting (Oh My Zsh plugin)")
+    fi
 }
 
-# Install command line tools
-# Note: Homebrew installs the latest stable version by default
-install_cli_tools() {
+# Names of one kind of Brewfile entry: tap, formula, cask or mas (mas entries print their ids).
+# Reads the file directly so a dry run works before Homebrew exists.
+brewfile_names() {
+    case $1 in
+        tap)     grep -E '^tap '  "$BREWFILE" | sed -E 's/^tap +"([^"]+)".*/\1/' ;;
+        formula) grep -E '^brew ' "$BREWFILE" | sed -E 's/^brew +"([^"]+)".*/\1/' ;;
+        cask)    grep -E '^cask ' "$BREWFILE" | sed -E 's/^cask +"([^"]+)".*/\1/' ;;
+        mas)     grep -E '^mas '  "$BREWFILE" | sed -E 's/.*id: *([0-9]+).*/\1/' ;;
+    esac
+}
+
+# Install everything in the Brewfile with `brew bundle` and list what failed
+install_packages() {
+    if [[ "$SKIP_CLI_TOOLS" == true && "$SKIP_GUI_APPS" == true ]]; then
+        log_verbose "Skipping all packages"
+        return
+    fi
+
+    if [[ ! -f "$BREWFILE" ]]; then
+        log_error "Brewfile not found: $BREWFILE"
+        exit $EXIT_GENERAL_ERROR
+    fi
+
+    local -a formulae casks mas_ids taps
+    formulae=("${(@f)$(brewfile_names formula)}")
+    casks=("${(@f)$(brewfile_names cask)}")
+    mas_ids=("${(@f)$(brewfile_names mas)}")
+    taps=("${(@f)$(brewfile_names tap)}")
+
+    # brew bundle skips entries named in these variables (space separated)
+    local skip_brew="" skip_cask="" skip_mas=""
     if [[ "$SKIP_CLI_TOOLS" == true ]]; then
-        log_verbose "Skipping command line tools"
-        return
+        skip_brew="${(j: :)formulae}"
     fi
-
-    log_info "🛠️ Installing command line tools (latest versions)..."
-    log_verbose "Package groups: Development Core, CLI Utilities, Cloud Tools, Containers, Network Tools"
-
-    local total=${#CLI_TOOLS[@]}
-    local current=0
-
-    for tool in "${CLI_TOOLS[@]}"; do
-        current=$((current + 1))
-        show_progress $current $total "Installing $tool"
-
-        if [[ "$DRY_RUN" == true ]]; then
-            log_info "[DRY RUN] Would install CLI tool: $tool"
-            continue
-        fi
-
-        log_verbose "Installing latest version of $tool..."
-        if ! brew install "$tool"; then
-            log_warning "Failed to install $tool, continuing..."
-            continue
-        fi
-
-        # Verify installation
-        if brew list | grep -q "^$tool$"; then
-            log_verbose "$tool installed successfully"
-        else
-            log_warning "$tool installation could not be verified"
-        fi
-    done
-
-    log_success "Command line tools installation completed"
-}
-
-# Add third-party Homebrew taps
-setup_taps() {
     if [[ "$SKIP_GUI_APPS" == true ]]; then
-        log_verbose "Skipping taps (GUI apps skipped)"
+        skip_cask="${(j: :)casks}"
+        skip_mas="${(j: :)mas_ids}"
+    fi
+
+    log_info "Installing packages from $BREWFILE..."
+    log_info "Brewfile: ${#taps[@]} taps, ${#formulae[@]} formulae, ${#casks[@]} casks, ${#mas_ids[@]} App Store apps"
+    log_info "App Store apps need you to be signed in to the App Store first"
+
+    if [[ "$DRY_RUN" == true ]]; then
+        log_info "[DRY RUN] Would run: brew bundle install --file=$BREWFILE --no-upgrade"
+        [[ "$SKIP_CLI_TOOLS" == true ]] && log_info "[DRY RUN] Skipping formulae (--skip-cli-tools)"
+        [[ "$SKIP_GUI_APPS" == true ]] && log_info "[DRY RUN] Skipping casks and App Store apps (--skip-gui-apps)"
+        if [[ "$VERBOSE" == true ]]; then
+            local name
+            for name in "${taps[@]}"; do log_verbose "tap: $name"; done
+            for name in "${formulae[@]}"; do log_verbose "formula: $name"; done
+            for name in "${casks[@]}"; do log_verbose "cask: $name"; done
+            for name in "${mas_ids[@]}"; do log_verbose "app store id: $name"; done
+        fi
         return
     fi
 
-    log_info "Adding Homebrew taps..."
-
-    for tap in "${BREW_TAPS[@]}"; do
-        if [[ "$DRY_RUN" == true ]]; then
-            log_info "[DRY RUN] Would tap: $tap"
-            continue
-        fi
-
-        log_verbose "Tapping $tap..."
-        if ! brew tap "$tap"; then
-            log_warning "Failed to tap $tap, continuing..."
-        fi
-    done
-}
-
-# Install GUI applications
-# Note: Homebrew Cask installs the latest stable version by default
-install_gui_apps() {
-    if [[ "$SKIP_GUI_APPS" == true ]]; then
-        log_verbose "Skipping GUI applications"
-        return
+    local -a bundle_args=(bundle install --file="$BREWFILE" --no-upgrade)
+    if [[ "$VERBOSE" == true ]]; then
+        bundle_args+=(--verbose)
     fi
 
-    log_info "📱 Installing GUI applications (latest versions)..."
-    log_verbose "Package groups: Development, Productivity, Communication"
-
-    local total=${#GUI_APPS[@]}
-    local current=0
-
-    for app in "${GUI_APPS[@]}"; do
-        current=$((current + 1))
-        show_progress $current $total "Installing $app"
-
-        if [[ "$DRY_RUN" == true ]]; then
-            log_info "[DRY RUN] Would install GUI app: $app"
-            continue
+    local bundle_log
+    bundle_log=$(mktemp)
+    if HOMEBREW_BUNDLE_BREW_SKIP="$skip_brew" HOMEBREW_BUNDLE_CASK_SKIP="$skip_cask" \
+        HOMEBREW_BUNDLE_MAS_SKIP="$skip_mas" brew "${bundle_args[@]}" 2>&1 | tee "$bundle_log"; then
+        log_success "Package installation completed"
+    else
+        local failed_line
+        while IFS= read -r failed_line; do
+            [[ -n "$failed_line" ]] && FAILED_ITEMS+=("$failed_line")
+        done < <(sed -n 's/^Installing \(.*\) has failed!$/\1/p' "$bundle_log")
+        if [[ ${#FAILED_ITEMS[@]} -eq 0 ]]; then
+            FAILED_ITEMS+=("brew bundle (see its output above)")
         fi
-
-        log_verbose "Installing latest version of $app..."
-        if ! brew install --cask "$app"; then
-            log_warning "Failed to install $app, continuing..."
-            continue
-        fi
-
-        # Verify installation
-        if brew list --cask | grep -q "^$app$"; then
-            log_verbose "$app installed successfully"
-        else
-            log_warning "$app installation could not be verified"
-        fi
-    done
-
-    log_success "GUI applications installation completed"
+        log_warning "Some packages failed to install"
+    fi
+    rm -f "$bundle_log"
 }
 
 # Run cleanup and final steps
 cleanup_and_finalize() {
-    log_info "🧹 Running cleanup and finalization..."
+    log_info "Running cleanup and finalization..."
 
     if [[ "$DRY_RUN" == true ]]; then
         log_info "[DRY RUN] Would run brew cleanup"
@@ -478,10 +397,6 @@ parse_args() {
                 SKIP_SHELL_FRAMEWORK=true
                 shift
                 ;;
-            --skip-terminal)
-                SKIP_TERMINAL=true
-                shift
-                ;;
             --skip-cli-tools)
                 SKIP_CLI_TOOLS=true
                 shift
@@ -501,28 +416,35 @@ parse_args() {
 
 # Main function
 main() {
-    log_info "Mac Setup Script v2.0.0"
+    log_info "Mac Setup Script v2.1.0"
 
     # System checks
     check_system_requirements
     check_network
 
     if [[ "$DRY_RUN" == true ]]; then
-        log_info "🔍 DRY RUN MODE - No actual installations will be performed"
+        log_info "DRY RUN MODE - No actual installations will be performed"
     fi
 
     # Installation phases
     install_homebrew
     install_shell_framework
-    install_terminal_apps
-    install_cli_tools
-    setup_taps
-    install_gui_apps
+    install_zsh_plugins
+    install_packages
     cleanup_and_finalize
 
     # Final summary
     log_info ""
-    log_success "🎉 Installation complete!"
+    if [[ ${#FAILED_ITEMS[@]} -gt 0 ]]; then
+        log_error "Installation finished, but ${#FAILED_ITEMS[@]} item(s) failed:"
+        local item
+        for item in "${FAILED_ITEMS[@]}"; do
+            log_error "  - $item"
+        done
+        log_error "Fix the names in the Brewfile or install them by hand, then re-run (it is safe to repeat)."
+        exit $EXIT_INSTALL_FAILED
+    fi
+    log_success "Installation complete!"
 
     if [[ "$DRY_RUN" != true ]]; then
         log_info "You can now launch applications from your Applications folder."

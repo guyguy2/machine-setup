@@ -1,0 +1,17 @@
+# dev-repos.txt
+# Git repos under ~/dev that other tooling on the Mac depends on, cloned by setup-dev-repos.zsh.
+#
+# Format:  owner/repo  ~/dev/relative/path  [uv-tool]
+#   - The path is where the clone goes; a leading ~ means $HOME.
+#   - uv-tool: also run `uv tool install --editable <path>`. The tool name is
+#     assumed to equal the last component of the path.
+#   - Blank lines and # comments are ignored.
+#
+# Inclusion rule: a git repo with a GitHub origin that live config (~/.zshrc, uv tool
+# receipts, ~/.local/bin symlinks) points at by absolute path. Repos handled by other
+# scripts (app-launcher, android/*, mac-backup) are not listed.
+
+browser-use/browser-harness            ~/dev/automation/browser-harness                  uv-tool
+firecrawl/firecrawl                    ~/dev/experiments/firecrawl
+mattpocock/skills                      ~/dev/ai/ai-tools/mattpockock_skills_repo
+guyguy2/wheresMyStuff                  ~/dev/experiments/wheresMyStuff

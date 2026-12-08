@@ -40,6 +40,12 @@ and remote hosts) from a backup zip file, or from a folder with the same layout 
 folder of the mac-backup repo). Automatically rewrites old home directory
 prefixes in JSON settings, Rex scripts, and preserved symlinks.
 
+Also restores the custom ~/.local/bin gate scripts (executable) and the custom LaunchAgents
+plists into ~/Library/LaunchAgents. LaunchAgents are only copied, never loaded: launchd loads
+them itself at the next login, and the commands to load them now are printed at the end.
+A different existing file is first saved in ~/.local/bin.backup/ or ~/Library/LaunchAgents.backup/;
+an identical one is left alone; a symlink in the way is skipped.
+
 Arguments:
   BACKUP_ZIP            Path to the backup zip file (e.g. data/ai-settings-TIMESTAMP.zip)
 
@@ -189,6 +195,12 @@ PY
 )"
 fi
 
+# 6. Fallback to the custom LaunchAgents plists and gate scripts
+if [[ -z "$OLD_HOME" && -d "$TEMP_DIR/.custom-backup" ]]; then
+    log_verbose "Checking custom LaunchAgents and scripts for old home directory..."
+    OLD_HOME=$(grep -rhoE '(/Users|/home)/[^/"<[:space:]]+' "$TEMP_DIR/.custom-backup/LaunchAgents" "$TEMP_DIR/.custom-backup/bin" 2>/dev/null | head -n 1 || true)
+fi
+
 if [[ -n "$OLD_HOME" ]]; then
     log_info "Detected old home directory prefix in backup: $OLD_HOME"
     if [[ "$OLD_HOME" != "$HOME" ]]; then
@@ -204,6 +216,12 @@ if [[ -n "$OLD_HOME" ]]; then
             while IFS= read -r rex_file; do
                 [[ -n "$rex_file" ]] && FILES_TO_FIX+=("$rex_file")
             done < <(find "$TEMP_DIR/.config/rex" -type f \( -name '*.sh' -o -name '*.zsh' -o -name '*.lua' \) 2>/dev/null)
+        fi
+
+        if [[ -d "$TEMP_DIR/.custom-backup" ]]; then
+            while IFS= read -r custom_file; do
+                [[ -n "$custom_file" ]] && FILES_TO_FIX+=("$custom_file")
+            done < <(find "$TEMP_DIR/.custom-backup" -type f 2>/dev/null)
         fi
 
         esc_old=${OLD_HOME//\\/\\\\}
@@ -254,6 +272,32 @@ copy_tree() {
     local dst="$2"
     mkdir -p "$dst"
     cp -a "$src/." "$dst/"
+}
+
+# Install one custom file (gate script or LaunchAgent plist) into a directory outside the
+# whole-directory restores above. An identical file is left alone; a different one is saved in
+# <dir>.backup/ first (not inside ~/Library/LaunchAgents, which launchd scans); a symlink is skipped.
+install_custom_file() {
+    local src="$1" dst_dir="$2" mode="$3"
+    local dst="$dst_dir/${src:t}"
+    mkdir -p "$dst_dir"
+    if [[ -L "$dst" ]]; then
+        log_warning "Skipping $dst: it is a symlink, not replaced"
+        return
+    fi
+    if [[ -e "$dst" ]]; then
+        if cmp -s "$src" "$dst"; then
+            chmod "$mode" "$dst"
+            log_verbose "Unchanged $dst"
+            return
+        fi
+        mkdir -p "${dst_dir}.backup"
+        cp -p "$dst" "${dst_dir}.backup/${dst:t}"
+        log_warning "Replacing existing $dst (previous copy saved in ${dst_dir}.backup/)"
+    fi
+    cp "$src" "$dst"
+    chmod "$mode" "$dst"
+    log_verbose "Restored $dst"
 }
 
 # Safely back up existing configuration directories before replacing
@@ -344,6 +388,17 @@ if [[ "$DRY_RUN" == false ]]; then
             log_verbose "Restored ~/.local/bin/${bin_entry:t}"
         done
     fi
+
+    # Restore custom gate scripts into ~/.local/bin (file by file; the directory holds binaries)
+    for custom_file in "$TEMP_DIR/.custom-backup/bin"/*(N.); do
+        install_custom_file "$custom_file" "$HOME/.local/bin" 755
+    done
+
+    # Restore custom LaunchAgents. They are copied only: loading is left to launchd at the next login
+    # or to the launchctl commands printed at the end.
+    for custom_file in "$TEMP_DIR/.custom-backup/LaunchAgents"/*.plist(N.); do
+        install_custom_file "$custom_file" "$HOME/Library/LaunchAgents" 644
+    done
 
     # Restore Rex config directory (~/.config/rex/)
     if [[ -d "$TEMP_DIR/.config/rex" ]]; then
@@ -494,6 +549,15 @@ PY
     fi
 
     log_success "Settings restored successfully!"
+    custom_plists=("$TEMP_DIR/.custom-backup/LaunchAgents"/*.plist(N.))
+    if [[ ${#custom_plists[@]} -gt 0 ]]; then
+        log_info "LaunchAgents were copied to ~/Library/LaunchAgents but not loaded."
+        log_info "They also need their own files and repos (e.g. ~/dev projects, TLS and htpasswd files) to be in place."
+        log_info "To load one now (launchd also loads them at the next login):"
+        for custom_file in "${custom_plists[@]}"; do
+            echo "  launchctl bootstrap gui/\$(id -u) ~/Library/LaunchAgents/${custom_file:t}"
+        done
+    fi
     if [[ "$REX_RUNNING" == true ]]; then
         log_info "Quit and relaunch Rex.app so restored UI preferences take effect."
     fi
@@ -512,6 +576,8 @@ else
     [[ -d "$TEMP_DIR/.gemini/commands" ]] && echo "  - ~/.gemini/commands/"
     [[ -d "$TEMP_DIR/.gemini/skills" ]] && echo "  - ~/.gemini/skills/"
     [[ -d "$TEMP_DIR/.local/bin" ]] && echo "  - ~/.local/bin/ (skill CLI symlinks: $(ls "$TEMP_DIR/.local/bin" | tr '\n' ' '))"
+    [[ -d "$TEMP_DIR/.custom-backup/bin" ]] && echo "  - ~/.local/bin/ (gate scripts: $(ls "$TEMP_DIR/.custom-backup/bin" | tr '\n' ' '))"
+    [[ -d "$TEMP_DIR/.custom-backup/LaunchAgents" ]] && echo "  - ~/Library/LaunchAgents/ (copied, not loaded: $(ls "$TEMP_DIR/.custom-backup/LaunchAgents" | tr '\n' ' '))"
     [[ -d "$TEMP_DIR/.config/rex" ]] && echo "  - ~/.config/rex/ (Rex config & scripts: $(ls "$TEMP_DIR/.config/rex" | tr '\n' ' '))"
     [[ -f "$TEMP_DIR/.rex-backup/com.superlogical.rex.plist" ]] && echo "  - com.superlogical.rex macOS preferences (merged via defaults import)"
     [[ -f "$TEMP_DIR/.rex-backup/hosts.json" ]] && echo "  - Remote Rex hosts (via rex hosts add)"
