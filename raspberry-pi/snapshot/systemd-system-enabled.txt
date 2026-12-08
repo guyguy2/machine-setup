@@ -51,4 +51,5 @@ tailscaled.service
 udisks2.service
 unattended-upgrades.service
 wayvnc-control.service
+weekly-reboot.timer
 wpa_supplicant.service

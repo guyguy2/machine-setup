@@ -1,4 +1,4 @@
 os: Debian GNU/Linux 13 (trixie)
 tailscale: 1.106.4
 openclaw: 2026.10.9
-hermes: 0.23.6
+hermes: 1.0.0
