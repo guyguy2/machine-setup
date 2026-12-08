@@ -29,10 +29,13 @@ log_verbose() {
     fi
 }
 
+# Name for the help text: inside a function $0 is the function name, so capture it here
+SCRIPT_NAME=$(basename "$0")
+
 # Show help message
 show_help() {
     cat << EOF
-Usage: $(basename "$0") [OPTIONS] BACKUP_ZIP
+Usage: ${SCRIPT_NAME} [OPTIONS] BACKUP_ZIP
 
 Restores Claude Code, Gemini Antigravity (CLI & ~/.gemini/config), shared ~/.agents
 skills, and Rex terminal settings (~/.config/rex/, macOS com.superlogical.rex preferences,
@@ -55,8 +58,8 @@ Options:
   --dry-run             Show what would be restored and path replacements, without writing any files
 
 Examples:
-  $(basename "$0") data/ai-settings-20260703-120000.zip
-  $(basename "$0") --dry-run data/ai-settings-20260703-120000.zip
+  ${SCRIPT_NAME} data/ai-settings-20260703-120000.zip
+  ${SCRIPT_NAME} --dry-run data/ai-settings-20260703-120000.zip
 
 Exit codes:
   0 - Success
