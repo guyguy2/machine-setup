@@ -127,6 +127,7 @@ alias clds='cld --dangerously-skip-permissions --model=sonnet'
 alias cldo='cld --dangerously-skip-permissions --model="opus"'
 alias agy='agy --dangerously-skip-permissions'
 alias agya='agy'
+alias a='command agy --dangerously-skip-permissions'
 alias killClaudes='pkill -9 -f claude'
 
 # Show machine name in prompt
